@@ -356,6 +356,28 @@ export async function getAllPhaseEntryEnrollments() {
   return (data || []).map(r => ({ enrollmentNo: r.enrollment_no, phaseNumber: r.phase.phase_number }));
 }
 
+// 2026-11-30 (Government Entry pre-entry gate) - looks up ONE student's
+// most recent batch entry, giving back exactly the { entryId, phaseId }
+// pair needed to tell "already in a batch" apart from "not in any batch"
+// right before showing a batch picker, so the gate's "Complete Student
+// Details" form can refuse to offer a fresh pick (and the duplicate entry
+// that would create) for a student who's already batched - the admin is
+// pointed at Settings > Entry Batches to move them instead. A live check
+// here rather than relying solely on the page's own enrollToBatches map,
+// which can be a render behind a batch assignment that just happened.
+export async function getCurrentBatchForEnrollment(enrollmentNo) {
+  if (!enrollmentNo) return null;
+  const { data, error } = await supabase
+    .from("student_import_phase_entries")
+    .select("id, phase_id, created_at")
+    .eq("enrollment_no", enrollmentNo)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  const row = data?.[0];
+  return row ? { entryId: row.id, phaseId: row.phase_id } : null;
+}
+
 // Returns every student_id and enrollment_no already present in ANY batch entry.
 // Used by the Entry Batches student picker to only offer students not in any batch.
 export async function getAllAssignedPhaseStudents() {

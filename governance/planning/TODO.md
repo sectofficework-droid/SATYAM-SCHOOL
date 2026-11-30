@@ -1,5 +1,81 @@
 # TODO.md — SATYAM-SCHOOL
 
+## Government Entry gate: prevent duplicate batch entries — 2026-11-30
+## (user: "IF ANY STUDENT IS SELECTED FOR ANY BATCH THEN SELECT BATCH
+## SHOULD SHOW THE BATCH NAME SAVED... ENSURE NO DUPLICATE SHOULD BE
+## ADDED TO BATCH OR IF ALREADY EXISTED IN A BATCH THEN IT SHOULD WARN")
+
+The "Complete Student Details" form's `BatchSelector` always offered a
+fresh 3-way pick (No Batch / Start New / existing batch) with no
+awareness of whether the student might already have a batch entry -
+`recordPhase()` always INSERTs a new entry, so re-picking a batch for an
+already-batched student would create a duplicate, not move them (moving
+an existing entry is Settings > Entry Batches' job -
+`studentPhaseService.js`'s `moveEntryToBatch`, used there, not here).
+
+In the gate's own normal flow this form should only ever open for a
+student NOT in any batch (`continueAfterBc` already checks
+`!eligibilityFns.inAnyBatch(row)` before showing it) - but that check
+relies on the page's own `enrollToBatches` map, which can lag a step
+behind a batch assignment that *just* happened. Added a live, authoritative
+re-check as defense in depth, not just reliance on that map.
+
+**Added**: re-added `getCurrentBatchForEnrollment` to
+`studentPhaseService.js` (same helper built and then removed earlier this
+session, now needed again for this different purpose) - the form now
+looks this up fresh every time it loads. If the student IS already in a
+batch, the picker is replaced with a plain notice naming the batch and
+pointing at Settings > Entry Batches instead of letting them pick again;
+the save handler also refuses to call `recordPhase` in that case even if
+somehow a batch value is still set (defense in depth against stale state,
+not just hiding the UI).
+
+**Verified**: `npm run lint` clean; live in-browser check (enrollment
+0213, still not in any batch) confirms the normal picker still shows
+correctly and nothing regressed for the common case. **Not verified**:
+the "already in a batch" warning branch itself, since forcing it requires
+either a genuine race (hard to reproduce on demand) or deliberately
+bypassing the gate's own existing "skip straight through if already
+batched" behavior - reviewed carefully in code instead (same live-check
+pattern already proven correct for the gate's "bc"/"aadhar" stages).
+
+**Found, not fixed, flagged per §J14**: this exact same gap - a plain
+`BatchSelector` with no "already batched?" check, same duplicate-entry
+risk - also exists everywhere else `BatchSelector` is used: `EditForm`
+(`student/[id]/edit/page.js`), Super Admin's "Update Student" tool
+(`super-admin/page.js`), `AddStudentForm.js`, and `BasicDetailsImportModal.js`.
+Only this session's own new form was fixed, since that's what was
+reported - the same fix (live `getCurrentBatchForEnrollment` check, show
+existing batch + Settings pointer instead of a fresh picker) could be
+applied to the others too if wanted, but that's a separate, broader
+decision not made here.
+
+## Gender field: fixed a real check-constraint save failure — 2026-11-30
+## (user: "IT NOW FAILS SAVING WHILE IF ANY GENEDER SELECTED... Failed to
+## save student details: new row for relation \"students\" violates check
+## constraint \"students_gender_check\"")
+
+The full-detail form (entry directly below) rendered Gender as a plain
+text input, like most of its other fields. `students.gender` has a real
+Postgres CHECK constraint (`gender = ANY (ARRAY['Male','Female','Other'])`)
+- confirmed live via `pg_get_constraintdef` - so any value not exactly one
+of those three strings fails the save outright. Checked every other
+column this form touches for the same risk (`pg_constraint` on `students`/
+`student_previous_school`) - `status` is the only other CHECK-constrained
+column, and this form never touches it, so Gender was the only real gap.
+
+**Fixed**: Gender is now a `<select>` with exactly Male/Female/Other (plus
+a blank default), matching how every other edit surface in this app
+already handles it (`EditForm`, Super Admin's tool, `AddStudentForm.js`)
+- this form was the one place that had fallen back to a free-text input.
+
+**Verified with a real save** (enrollment 0213, logged in via the
+browser's own saved session): picked a student not in any batch, Gender
+pre-filled correctly as "Male" in the new dropdown, saved with no batch
+selected (a safe, values-unchanged save specifically to test the fix
+without creating a real batch entry), confirmed via direct Supabase query
+that it saved successfully with Gender intact and no error.
+
 ## Government Entry: "Complete Student Details" gate step expanded to full
 ## detail + real document upload — 2026-11-28 (user: "the edit section
 ## should open full details like it gives to super admin edit and

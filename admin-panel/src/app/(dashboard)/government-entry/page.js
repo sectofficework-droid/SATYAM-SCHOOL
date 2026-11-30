@@ -11,7 +11,7 @@ import {
 import * as XLSX from "xlsx";
 import supabase from "@/lib/supabase";
 import { getStudentsForReport, getAcademicYearLabels } from "@/lib/reportService";
-import { getPhases, getAllPhaseEntryEnrollments, recordPhase, buildPhaseSnapshot } from "@/lib/studentPhaseService";
+import { getPhases, getAllPhaseEntryEnrollments, recordPhase, buildPhaseSnapshot, getCurrentBatchForEnrollment } from "@/lib/studentPhaseService";
 import {
   updateStudentGovId, getStudentAdminNotes,
   getStudentByEnrollment, updateStudent, updateBirthCertDetails, updateAadharDetails,
@@ -1052,6 +1052,16 @@ function GovernmentEntryPageInner() {
   const [gateEditUploadedFiles, setGateEditUploadedFiles] = useState({});
   const [gateEditDocErrors, setGateEditDocErrors] = useState({});
   const [gateEditBatchId, setGateEditBatchId] = useState("none");
+  // 2026-11-30 - a live re-check (not just the page's own enrollToBatches
+  // map, which can be a render behind a batch assignment that just
+  // happened) for whether this student already has a batch entry.
+  // undefined = still checking, null = none found, object = found (with
+  // the batch's display label looked up from dbPhases). When set, the
+  // form shows this instead of a fresh BatchSelector - re-picking a batch
+  // for an already-batched student would create a duplicate entry, not
+  // move them; moving/removing an existing entry is Settings > Entry
+  // Batches' job, not this form's.
+  const [gateEditCurrentBatch, setGateEditCurrentBatch] = useState(undefined);
 
   // onPass is called with the (possibly updated) row once the gate clears -
   // callers that don't care about the fresher row can just ignore the arg.
@@ -1077,7 +1087,18 @@ function GovernmentEntryPageInner() {
       setGateEditExisting(null);
       setGateEditForm(null);
       setGateEditBatchId("none");
+      setGateEditCurrentBatch(undefined);
       setGateState({ row, portal, onPass, stage: "edit" });
+      getCurrentBatchForEnrollment(row.enrollNo)
+        .then(info => {
+          if (!info) { setGateEditCurrentBatch(null); return; }
+          const phase = dbPhases.find(p => p.id === info.phaseId);
+          setGateEditCurrentBatch({
+            ...info,
+            label: phase ? `${phase.label ? phase.label + " — " : ""}Batch ${phase.phase_number}` : "Batch",
+          });
+        })
+        .catch(() => setGateEditCurrentBatch(null));
       getStudentByEnrollment(row.enrollNo)
         .then(s => {
           const mapped = mapToEditForm(s);
@@ -1315,7 +1336,11 @@ function GovernmentEntryPageInner() {
         }
       }
 
-      if (gateEditBatchId !== "none") {
+      // Defensive re-check: never record a fresh batch entry for a student
+      // the live check found already batched (the UI already hides the
+      // picker in that case, but this guards against stale state too) -
+      // that would create a duplicate entry rather than move them.
+      if (gateEditBatchId !== "none" && !gateEditCurrentBatch) {
         try {
           await recordPhase({
             type: "Added", source: "gov_entry_gate", createdBy: authUser?.id,
@@ -5874,7 +5899,7 @@ function GovernmentEntryPageInner() {
                       { group: "Personal", fields: [
                         ["First Name", "firstName"], ["Last Name", "lastName"],
                         ["Father's Name", "fatherName"], ["Mother's Name", "motherName"],
-                        ["Gender", "gender"], ["Religion", "religion"], ["Category/Caste", "caste"],
+                        ["Religion", "religion"], ["Category/Caste", "caste"],
                         ["Sub Caste", "subCaste"], ["Mother Tongue", "motherTongue"],
                         ["Height (cm)", "height"], ["Weight (kg)", "weight"],
                       ] },
@@ -5895,11 +5920,23 @@ function GovernmentEntryPageInner() {
                             </div>
                           ))}
                           {group === "Personal" && (
-                            <div>
-                              <label className="block text-[11px] font-semibold text-gray-500 mb-1">Date of Birth</label>
-                              <input type="date" value={gateEditForm.dob || ""} onChange={gateEditSet("dob")}
-                                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" />
-                            </div>
+                            <>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Date of Birth</label>
+                                <input type="date" value={gateEditForm.dob || ""} onChange={gateEditSet("dob")}
+                                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Gender</label>
+                                <select value={gateEditForm.gender || ""} onChange={gateEditSet("gender")}
+                                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white">
+                                  <option value="">Select</option>
+                                  <option value="Male">Male</option>
+                                  <option value="Female">Female</option>
+                                  <option value="Other">Other</option>
+                                </select>
+                              </div>
+                            </>
                           )}
                         </div>
                       </div>
@@ -6089,7 +6126,23 @@ function GovernmentEntryPageInner() {
                       </div>
                     </div>
 
-                    <BatchSelector phaseType="Added" value={gateEditBatchId} onChange={setGateEditBatchId} className="max-w-xs" />
+                    {gateEditCurrentBatch === undefined ? (
+                      <div className="max-w-xs px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-xs text-gray-400">
+                        Checking batch status…
+                      </div>
+                    ) : gateEditCurrentBatch ? (
+                      <div className="max-w-md px-3 py-2.5 rounded-lg bg-amber-50 border border-amber-200">
+                        <p className="text-xs font-semibold text-amber-800">
+                          Already in {gateEditCurrentBatch.label}
+                        </p>
+                        <p className="text-[11px] text-amber-700 mt-0.5">
+                          To move this student to a different batch, use Settings → Entry Batches - picking one
+                          here again would add a duplicate entry instead of moving them.
+                        </p>
+                      </div>
+                    ) : (
+                      <BatchSelector phaseType="Added" value={gateEditBatchId} onChange={setGateEditBatchId} className="max-w-xs" />
+                    )}
 
                     <div className="flex items-center justify-end gap-2 pt-1">
                       <button type="button" onClick={handleGateCancelEdit}
