@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/supabase_service.dart';
@@ -135,6 +136,21 @@ class _StudentRow extends StatelessWidget {
   final int index;
   const _StudentRow({required this.student, required this.index});
 
+  // Opens the device's default dialer, pre-filled - same `tel:` launch
+  // mechanism as teacher_leave_page.dart's "Call Management" button.
+  // student['mobile1'] is the parent/guardian's registered primary mobile
+  // (students have no phone of their own in this school's data model).
+  Future<void> _call(BuildContext context) async {
+    final raw = student['mobile1']?.toString().trim() ?? '';
+    if (raw.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No mobile number on file for this student.'), behavior: SnackBarBehavior.floating));
+      return;
+    }
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    await launchUrl(Uri(scheme: 'tel', path: digits), mode: LaunchMode.externalApplication);
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = '${student['first_name'] ?? ''} ${student['last_name'] ?? ''}'.trim();
@@ -165,6 +181,11 @@ class _StudentRow extends StatelessWidget {
             Text('GR: ${student['grno'] ?? '—'}  ·  Roll: ${student['roll_no'] ?? '—'}',
               style: const TextStyle(color: AppColors.textLight, fontSize: 11)),
           ])),
+          IconButton(
+            icon: const Icon(Icons.call_rounded, color: AppColors.green, size: 20),
+            tooltip: 'Call',
+            onPressed: () => _call(context),
+          ),
           const Icon(Icons.chevron_right_rounded, color: AppColors.textHint),
         ]),
       ),

@@ -14,7 +14,9 @@ import {
   isExamUnlocked, getExamSubjectConfig, saveExamSubjectMaxMarks, saveExamSubjectMaxMarksBulk,
   getMonthlyTestMaxMarks, saveMonthlyTestMaxMarks,
   getMonthlyTests, getMonthlyTestMarks, getOfficialExamMarksEntered,
+  declareExamResult, undeclareExamResult,
 } from "@/lib/examService";
+import useStore from "@/lib/store";
 
 const inp = "border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-school-navy w-full";
 const sel = inp + " cursor-pointer";
@@ -364,6 +366,7 @@ function MonthlyTestsList({ classesWithSections }) {
 }
 
 export default function ExamsTab() {
+  const authUser = useStore(s => s.authUser);
   const [exams, setExams] = useState([]);
   const [currentYear, setCurrentYear] = useState(null);
   const [classesWithSections, setClassesWithSections] = useState([]);
@@ -464,6 +467,25 @@ export default function ExamsTab() {
     setExams(prev => prev.filter(e => e.id !== exam.id));
   }
 
+  // REQ-FEAT (2026-12-01): once declared, mobile marks entry locks for
+  // every class on this exam (enforced server-side, not just hidden here -
+  // see SUPABASE_OFFICIAL_EXAM_RESULT_DECLARED.sql). Reversible, since a
+  // wrong declare is otherwise a real problem with no other way to undo it.
+  async function handleDeclareToggle(exam) {
+    const declaring = !exam.result_declared;
+    const msg = declaring
+      ? `Declare the result for "${exam.name}"? Teachers will no longer be able to enter or edit marks for this exam in the app - only from here.`
+      : `Un-declare the result for "${exam.name}"? This re-opens marks entry for teachers in the app.`;
+    if (!confirm(msg)) return;
+    if (declaring) {
+      await declareExamResult(exam.id, authUser?.id);
+      setExams(prev => prev.map(e => e.id === exam.id ? { ...e, result_declared: true } : e));
+    } else {
+      await undeclareExamResult(exam.id);
+      setExams(prev => prev.map(e => e.id === exam.id ? { ...e, result_declared: false } : e));
+    }
+  }
+
   if (loading) return (
     <div className="flex items-center justify-center py-16 text-gray-400 text-sm">Loading exams…</div>
   );
@@ -514,9 +536,11 @@ export default function ExamsTab() {
                         <p className="text-xs text-gray-400 flex items-center gap-1.5 mt-0.5">
                           <CalendarDays className="w-3 h-3"/>
                           {exam.start_date ? `${fmtDMY(exam.start_date)} to ${fmtDMY(exam.end_date)}` : `Ends ${fmtDMY(exam.end_date)}`}
-                          <span className={`ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold ${unlocked ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
-                            {unlocked ? <LockOpen className="w-2.5 h-2.5"/> : <Lock className="w-2.5 h-2.5"/>}
-                            {unlocked ? "Marks entry open" : "Coming Soon"}
+                          <span className={`ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            exam.result_declared ? "bg-red-100 text-red-700" : unlocked ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
+                          }`}>
+                            {exam.result_declared || !unlocked ? <Lock className="w-2.5 h-2.5"/> : <LockOpen className="w-2.5 h-2.5"/>}
+                            {exam.result_declared ? "Result Declared" : unlocked ? "Marks entry open" : "Coming Soon"}
                           </span>
                         </p>
                       </div>
@@ -526,6 +550,17 @@ export default function ExamsTab() {
 
                   {!isEditingRow && (
                     <div className="flex items-center gap-1 flex-shrink-0">
+                      <button
+                        onClick={() => handleDeclareToggle(exam)}
+                        title={exam.result_declared ? "Un-declare result (re-open marks entry)" : "Declare result (locks marks entry)"}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                          exam.result_declared
+                            ? "text-gray-500 hover:text-school-navy hover:bg-gray-100"
+                            : "text-white bg-school-navy hover:bg-school-navy-dark"
+                        }`}
+                      >
+                        {exam.result_declared ? "Un-declare" : "Declare Result"}
+                      </button>
                       <button onClick={() => startEdit(exam)} className="p-2 rounded-lg text-gray-400 hover:text-school-navy hover:bg-gray-100 transition-colors"><Pencil className="w-3.5 h-3.5"/></button>
                       <button onClick={() => handleDelete(exam)} className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"><Trash2 className="w-3.5 h-3.5"/></button>
                     </div>

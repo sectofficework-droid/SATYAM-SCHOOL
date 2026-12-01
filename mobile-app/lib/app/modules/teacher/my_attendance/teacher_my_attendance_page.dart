@@ -14,7 +14,8 @@ import '../../../routes/app_routes.dart';
 // checkout time - anyone could walk up and tap it for someone else), so
 // checkout happens here instead, behind the teacher's own login.
 class TeacherMyAttendancePage extends StatefulWidget {
-  const TeacherMyAttendancePage({super.key});
+  final bool embedded;
+  const TeacherMyAttendancePage({super.key, this.embedded = false});
   @override
   State<TeacherMyAttendancePage> createState() => _TeacherMyAttendancePageState();
 }
@@ -77,12 +78,8 @@ class _TeacherMyAttendancePageState extends State<TeacherMyAttendancePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      flexibleSpace: Container(decoration: const BoxDecoration(gradient: AppColors.navyGradient)),
-      title: const Text('My Attendance'),
-    ),
-    body: _loading
+  Widget build(BuildContext context) {
+    final body = _loading
         ? const Center(child: CircularProgressIndicator(color: AppColors.navy))
         : _error != null
             ? Center(child: Text(_error!, style: const TextStyle(color: AppColors.textLight)))
@@ -90,8 +87,17 @@ class _TeacherMyAttendancePageState extends State<TeacherMyAttendancePage> {
             _buildTodayPunchBanner(),
             _buildScanQrButton(),
             Expanded(child: AttendanceView(records: _records, showLeave: true)),
-          ]),
-  );
+          ]);
+
+    if (widget.embedded) return body;
+    return Scaffold(
+      appBar: AppBar(
+        flexibleSpace: Container(decoration: const BoxDecoration(gradient: AppColors.navyGradient)),
+        title: const Text('My Attendance'),
+      ),
+      body: body,
+    );
+  }
 
   // Third check-in method alongside the kiosk's face-scan and admin override
   // code: scan the QR the kiosk is displaying (see qr_punch_page.dart /

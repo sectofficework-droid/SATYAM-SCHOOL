@@ -34,7 +34,10 @@ class _TeacherDailyLogPageState extends State<TeacherDailyLogPage> {
   List<Map<String, dynamic>> _students = [];
   // studentId -> {homework_done, classwork_done, attentive, diary_done}, all default true.
   final Map<String, Map<String, bool>> _state = {};
-  final Set<String> _expanded = {};
+  // REQ-BUG (2026-12-01): was a Set, so multiple students could stay
+  // expanded at once - a single nullable id makes it an accordion (opening
+  // one auto-collapses whichever other was open).
+  String? _expandedId;
 
   bool _loadingRoster = false;
   String? _error;
@@ -68,7 +71,7 @@ class _TeacherDailyLogPageState extends State<TeacherDailyLogPage> {
   // blip left this spinning forever with no error/retry shown.
   Future<void> _loadRoster() async {
     if (_className == null || _subject == null) return;
-    setState(() { _loadingRoster = true; _error = null; _students = []; _state.clear(); _expanded.clear(); });
+    setState(() { _loadingRoster = true; _error = null; _students = []; _state.clear(); _expandedId = null; });
     try {
       final profile = AuthService.to.profile.value ?? {};
       final employeeId = profile['id'] as String?;
@@ -177,43 +180,47 @@ class _TeacherDailyLogPageState extends State<TeacherDailyLogPage> {
     );
   }
 
+  // REQ-BUG (2026-12-01): was one combined "Class - Subject" dropdown
+  // (already filtered to valid pairs, so functionally fine) when this
+  // teacher has real Timetable pairs, or two INDEPENDENT dropdowns (Subject
+  // showing every school subject, not narrowed by the chosen Class) when
+  // they don't. Neither actually matched the requested "pick a class first,
+  // subjects for that class load automatically" two-step flow - now always
+  // two dropdowns, Subject always filtered to the selected Class (from this
+  // teacher's real pairs when they exist, else the full subject list as the
+  // same fallback as before).
+  List<String> get _classOptions =>
+      _pairs.isNotEmpty ? {for (final p in _pairs) p.className}.toList() : allSchoolClasses;
+
+  List<String> get _subjectOptionsForClass {
+    if (_className == null) return const [];
+    if (_pairs.isEmpty) return schoolSubjects;
+    return _pairs.where((p) => p.className == _className).map((p) => p.subject).toList();
+  }
+
   Widget _buildPickerBar() {
-    final hasPairs = _pairs.isNotEmpty;
     return Container(
       color: AppColors.card,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(children: [
         Row(children: [
-          Expanded(child: hasPairs
-            ? DropdownButtonFormField<String>(
-                initialValue: _className == null ? null : '$_className|$_subject',
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Class - Subject', border: OutlineInputBorder(), isDense: true),
-                items: _pairs.map((p) => DropdownMenuItem(
-                  value: '${p.className}|${p.subject}',
-                  child: Text('${p.className} - ${p.subject}', overflow: TextOverflow.ellipsis),
-                )).toList(),
-                onChanged: (v) {
-                  if (v == null) return;
-                  final parts = v.split('|');
-                  setState(() { _className = parts[0]; _subject = parts[1]; });
-                  _loadRoster();
-                },
-              )
-            : DropdownButtonFormField<String>(
-                initialValue: _className,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Class', border: OutlineInputBorder(), isDense: true),
-                items: allSchoolClasses.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                onChanged: (v) { setState(() => _className = v); if (_subject != null) _loadRoster(); },
-              )),
+          Expanded(child: DropdownButtonFormField<String>(
+            initialValue: _className,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Class', border: OutlineInputBorder(), isDense: true),
+            items: _classOptions.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+            onChanged: (v) {
+              setState(() { _className = v; _subject = null; _students = []; _state.clear(); _expandedId = null; });
+            },
+          )),
           const SizedBox(width: 10),
-          if (!hasPairs) Expanded(child: DropdownButtonFormField<String>(
+          Expanded(child: DropdownButtonFormField<String>(
+            key: ValueKey(_className), // forces the field to drop a stale selection when its item list changes under it
             initialValue: _subject,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Subject', border: OutlineInputBorder(), isDense: true),
-            items: schoolSubjects.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-            onChanged: (v) { setState(() => _subject = v); if (_className != null) _loadRoster(); },
+            items: _subjectOptionsForClass.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+            onChanged: _className == null ? null : (v) { setState(() => _subject = v); if (v != null) _loadRoster(); },
           )),
         ]),
         const SizedBox(height: 10),
@@ -305,7 +312,7 @@ class _TeacherDailyLogPageState extends State<TeacherDailyLogPage> {
         final name = '${s['first_name'] ?? ''} ${s['last_name'] ?? ''}'.trim();
         final done = _doneCount(id);
         final allDone = done == _items.length;
-        final expanded = _expanded.contains(id);
+        final expanded = _expandedId == id;
         final st = _state[id] ?? _defaultState();
 
         return Container(
@@ -318,7 +325,7 @@ class _TeacherDailyLogPageState extends State<TeacherDailyLogPage> {
           child: Column(children: [
             InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: () => setState(() => expanded ? _expanded.remove(id) : _expanded.add(id)),
+              onTap: () => setState(() => _expandedId = expanded ? null : id),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(children: [

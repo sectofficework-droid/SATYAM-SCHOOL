@@ -133,7 +133,26 @@ class TeacherOfficialExamsPageState extends State<TeacherOfficialExamsPage> {
     return todayDay.isBefore(endDay);
   }
 
+  // REQ-FEAT (2026-12-01): a separate, permanent lock from the date-based
+  // one above - once an administrator declares this exam's result (Settings
+  // > Exams in the admin panel), marks entry closes for good, independent
+  // of any date. Also enforced server-side in save_official_marks_batch
+  // (SUPABASE_OFFICIAL_EXAM_RESULT_DECLARED.sql) - this check is only what
+  // lets the app show the right state and a clear message instead of a
+  // confusing save failure.
+  bool _isResultDeclared(Map<String, dynamic> exam) => exam['result_declared'] == true;
+
   void _selectExam(Map<String, dynamic> exam) {
+    if (_isResultDeclared(exam)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('Result declared - marks can only be changed by an administrator now.'),
+        backgroundColor: AppColors.red,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.all(16),
+      ));
+      return;
+    }
     if (_isLocked(exam)) {
       final endDate = DateTime.tryParse(exam['end_date'] ?? '');
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -454,7 +473,8 @@ class TeacherOfficialExamsPageState extends State<TeacherOfficialExamsPage> {
             final e = _exams[i];
             final startDate = DateTime.tryParse(e['start_date'] ?? '');
             final endDate = DateTime.tryParse(e['end_date'] ?? '');
-            final locked = _isLocked(e);
+            final declared = _isResultDeclared(e);
+            final locked = declared || _isLocked(e);
             return TweenAnimationBuilder<double>(
               tween: Tween(begin: 0.0, end: 1.0),
               duration: Duration(milliseconds: 300 + i * 60),
@@ -482,7 +502,11 @@ class TeacherOfficialExamsPageState extends State<TeacherOfficialExamsPage> {
                         Text(e['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.text)),
                         const SizedBox(height: 4),
                         Wrap(spacing: 6, runSpacing: 4, children: [
-                          _tag(locked ? 'Coming Soon' : 'Marks Entry Open', locked ? AppColors.amberLight : AppColors.greenLight, locked ? AppColors.amber : AppColors.green),
+                          _tag(
+                            declared ? 'Result Declared' : locked ? 'Coming Soon' : 'Marks Entry Open',
+                            declared ? AppColors.redLight : locked ? AppColors.amberLight : AppColors.greenLight,
+                            declared ? AppColors.red : locked ? AppColors.amber : AppColors.green,
+                          ),
                         ]),
                         if (endDate != null) Padding(
                           padding: const EdgeInsets.only(top: 4),

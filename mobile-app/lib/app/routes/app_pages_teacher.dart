@@ -3,13 +3,12 @@ import '../modules/splash/splash_screen.dart';
 import '../modules/auth/views/login_view.dart';
 import '../modules/auth/controllers/login_controller.dart';
 import '../modules/teacher/dashboard/teacher_home.dart';
-import '../modules/teacher/attendance/teacher_attendance_page.dart';
-import '../modules/teacher/my_attendance/teacher_my_attendance_page.dart';
+import '../modules/teacher/attendance/teacher_attendance_module_page.dart';
 import '../modules/teacher/my_attendance/scan_attendance_qr_page.dart';
 import '../modules/teacher/students/teacher_students_page.dart';
 import '../modules/teacher/exams/teacher_exams_page.dart';
 import '../modules/teacher/homework/teacher_homework_page.dart';
-import '../modules/teacher/tasks/teacher_tasks_page.dart';
+import '../modules/teacher/tasks/teacher_tasks_module_page.dart';
 import '../modules/teacher/question_bank/teacher_question_bank_page.dart';
 import '../modules/teacher/calendar/teacher_calendar_page.dart';
 import '../modules/teacher/notices/teacher_notices_page.dart';
@@ -19,7 +18,6 @@ import '../modules/teacher/query/teacher_query_page.dart';
 import '../modules/teacher/rules/teacher_rules_page.dart';
 import '../modules/teacher/timetable/teacher_timetable_page.dart';
 import '../modules/teacher/leave/teacher_leave_page.dart';
-import '../modules/teacher/daily_tasks/teacher_daily_tasks_page.dart';
 import '../modules/teacher/daily_log/teacher_daily_log_page.dart';
 import '../modules/teacher/notebook/teacher_notebook_page.dart';
 import '../modules/teacher/notebook/teacher_notebook_report_page.dart';
@@ -37,13 +35,12 @@ class AppPagesTeacher {
       binding: BindingsBuilder(() => Get.lazyPut(() => LoginController())),
     ),
     GetPage(name: Routes.teacherHome,     page: () => const TeacherHome()),
-    GetPage(name: Routes.teacherAttend,   page: () => const TeacherAttendancePage()),
-    GetPage(name: Routes.teacherMyAttend, page: () => const TeacherMyAttendancePage()),
+    GetPage(name: Routes.teacherAttend,   page: () => const TeacherAttendanceModulePage()),
     GetPage(name: Routes.teacherQrScan,   page: () => const ScanAttendanceQrPage()),
     GetPage(name: Routes.teacherStudents, page: () => const TeacherStudentsPage()),
     GetPage(name: Routes.teacherMarks,    page: () => const TeacherExamsPage()),
     GetPage(name: Routes.teacherHomework, page: () => const TeacherHomeworkPage()),
-    GetPage(name: Routes.teacherTasks,    page: () => const TeacherTasksPage()),
+    GetPage(name: Routes.teacherTasks,    page: () => const TeacherTasksModulePage()),
     GetPage(name: Routes.teacherQuestionBank, page: () => const TeacherQuestionBankPage()),
     GetPage(name: Routes.teacherCalendar, page: () => const TeacherCalendarPage()),
     GetPage(name: Routes.teacherNotices,  page: () => const TeacherNoticesPage()),
@@ -53,7 +50,6 @@ class AppPagesTeacher {
     GetPage(name: Routes.teacherRules,    page: () => const TeacherRulesPage()),
     GetPage(name: Routes.teacherTimetable, page: () => const TeacherTimetablePage()),
     GetPage(name: Routes.teacherLeave, page: () => const TeacherLeavePage()),
-    GetPage(name: Routes.teacherDailyTasks, page: () => const TeacherDailyTasksPage()),
     GetPage(name: Routes.teacherDailyLog, page: () => const TeacherDailyLogPage()),
     GetPage(name: Routes.teacherNotebook, page: () => const TeacherNotebookPage()),
     GetPage(name: Routes.teacherNotebookReport, page: () => const TeacherNotebookReportPage()),

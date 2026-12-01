@@ -99,6 +99,28 @@ export async function deleteOfficialExam(id) {
   if (error) throw error;
 }
 
+// REQ-FEAT (2026-12-01): once declared, the mobile app's own
+// save_official_marks_batch RPC rejects every write server-side
+// (SUPABASE_OFFICIAL_EXAM_RESULT_DECLARED.sql) - marks can only be
+// modified from here afterward. Reversible (undeclare) in case of a
+// mistake - still gated by the same is_admin_user() RLS policy as every
+// other official_exams write, no separate permission check needed here.
+export async function declareExamResult(id, adminUserId) {
+  const { error } = await supabase
+    .from("official_exams")
+    .update({ result_declared: true, result_declared_at: new Date().toISOString(), result_declared_by: adminUserId })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function undeclareExamResult(id) {
+  const { error } = await supabase
+    .from("official_exams")
+    .update({ result_declared: false, result_declared_at: null, result_declared_by: null })
+    .eq("id", id);
+  if (error) throw error;
+}
+
 // Marks entry unlocks the day the exam ends - no separate stored status.
 export function isExamUnlocked(exam) {
   const today = toIsoDateLocal(new Date());

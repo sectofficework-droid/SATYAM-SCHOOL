@@ -106,12 +106,6 @@ class _TeacherDashboardTabState extends State<TeacherDashboardTab>
                     centered: true,
                     onTap: () => Get.toNamed(Routes.teacherNotebook),
                   )),
-                  _AnimEntry(delay: 260, child: StatCard(
-                    label: 'Student Attendance', icon: Icons.how_to_reg_rounded,
-                    color: AppColors.green, bgColor: AppColors.greenLight,
-                    centered: true,
-                    onTap: () => Get.toNamed(Routes.teacherAttend),
-                  )),
                   _AnimEntry(delay: 340, child: StatCard(
                     label: 'Exam Marks', icon: Icons.emoji_events_rounded,
                     color: AppColors.purple, bgColor: AppColors.purpleLight,
@@ -119,16 +113,10 @@ class _TeacherDashboardTabState extends State<TeacherDashboardTab>
                     onTap: () => Get.toNamed(Routes.teacherMarks),
                   )),
                   _AnimEntry(delay: 420, child: StatCard(
-                    label: 'My Tasks', icon: Icons.checklist_rounded,
+                    label: 'Tasks', icon: Icons.checklist_rounded,
                     color: AppColors.pink, bgColor: AppColors.pinkLight,
                     centered: true,
                     onTap: () => Get.toNamed(Routes.teacherTasks),
-                  )),
-                  _AnimEntry(delay: 500, child: StatCard(
-                    label: 'My Attendance', icon: Icons.event_available_rounded,
-                    color: AppColors.indigo, bgColor: AppColors.indigoLight,
-                    centered: true,
-                    onTap: () => Get.toNamed(Routes.teacherMyAttend),
                   )),
                   _AnimEntry(delay: 580, child: StatCard(
                     label: 'Question Bank', icon: Icons.menu_book_rounded,
@@ -159,12 +147,6 @@ class _TeacherDashboardTabState extends State<TeacherDashboardTab>
                     color: AppColors.orange, bgColor: AppColors.orangeLight,
                     centered: true,
                     onTap: () => Get.toNamed(Routes.teacherLeave),
-                  )),
-                  _AnimEntry(delay: 812, child: StatCard(
-                    label: 'Daily Tasks', icon: Icons.checklist_rounded,
-                    color: AppColors.green, bgColor: AppColors.greenLight,
-                    centered: true,
-                    onTap: () => Get.toNamed(Routes.teacherDailyTasks),
                   )),
                   _AnimEntry(delay: 820, child: StatCard(
                     label: 'Query / Suggestion', icon: Icons.forum_rounded,

@@ -21,10 +21,12 @@ class _TeacherExamsPageState extends State<TeacherExamsPage> {
   // 0 = Monthly Test, 1 = Main Exams
   int _tab = 0;
 
-  // Lets this page see into (and step back) the embedded Main Exams page's
-  // own class->subject->entry flow, since that page is always rendered
-  // embedded here (its own Scaffold/back-button handling never runs) - see
-  // TeacherOfficialExamsPageState's class comment for the full reasoning.
+  // Lets this page see into (and step back) each embedded tab's own
+  // internal flow, since neither tab's own Scaffold/back-button handling
+  // ever runs while embedded here - see TeacherOfficialExamsPageState's
+  // class comment, and TeacherMarksPageState's matching one, for the full
+  // reasoning on each.
+  final _marksKey = GlobalKey<TeacherMarksPageState>();
   final _officialExamsKey = GlobalKey<TeacherOfficialExamsPageState>();
 
   @override
@@ -35,7 +37,7 @@ class _TeacherExamsPageState extends State<TeacherExamsPage> {
         child: IndexedStack(
           index: _tab,
           children: [
-            const TeacherMarksPage(embedded: true),
+            TeacherMarksPage(key: _marksKey, embedded: true),
             TeacherOfficialExamsPage(key: _officialExamsKey, embedded: true),
           ],
         ),
@@ -44,23 +46,38 @@ class _TeacherExamsPageState extends State<TeacherExamsPage> {
 
     if (widget.embedded) return body;
 
-    // On the Main Exams tab, mid-flow (class/subject/entry/overview), the
-    // system back gesture and the AppBar's default back button should step
-    // back one screen inside that flow instead of popping this whole page
-    // straight to wherever it was opened from. canPop only depends on _tab
-    // (parent-owned, so this widget reliably rebuilds when it changes) -
-    // the embedded page's own step is read fresh via the GlobalKey INSIDE
-    // the handler below, not captured here at build time, since its
-    // internal setState calls don't trigger a rebuild of this parent.
+    // Mid-flow on either tab (Monthly Test's selected exam, or Main Exams'
+    // class/subject/entry/overview), the system back gesture and the
+    // AppBar's default back button should step back one screen inside that
+    // flow instead of popping this whole page straight to wherever it was
+    // opened from. canPop is unconditionally false (NOT computed from
+    // either embedded page's live state here) because that state can
+    // change via the child's own setState without rebuilding this parent -
+    // a build-time snapshot would go stale. Instead every back attempt is
+    // always intercepted, and the handler below checks whichever tab's
+    // GlobalKey is live right now, popping the route manually only when
+    // that tab is genuinely at its root (this mirrors the tab-1-only
+    // version of this fix that already shipped for Main Exams; the bug
+    // this closes is that the old `canPop: _tab != 1` let tab 0's back
+    // attempts straight through uninterrupted, root or not).
     return PopScope(
-      canPop: _tab != 1,
+      canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        final officialExams = _officialExamsKey.currentState;
-        if (officialExams == null || officialExams.isAtRoot) {
-          Navigator.of(context).pop();
+        if (_tab == 0) {
+          final marks = _marksKey.currentState;
+          if (marks == null || marks.isAtRoot) {
+            Navigator.of(context).pop();
+          } else {
+            marks.goBack();
+          }
         } else {
-          officialExams.goBack();
+          final officialExams = _officialExamsKey.currentState;
+          if (officialExams == null || officialExams.isAtRoot) {
+            Navigator.of(context).pop();
+          } else {
+            officialExams.goBack();
+          }
         }
       },
       child: Scaffold(

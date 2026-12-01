@@ -16,6 +16,17 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
   List<Map<String, dynamic>> _requests = [];
   bool _loading = true;
 
+  // REQ-BUG (2026-12-01): "By default, the Leave option [Submit button]
+  // should remain disabled... On the first click, redirected to the calling
+  // interface. After returning, the user should be able to proceed with the
+  // submission" - gates the Submit button inside the request sheet (the
+  // form itself always opens normally), not access to the form. Every
+  // single request, not just same-day (which is all the old banner-inside-
+  // the-sheet gate used to check; that gate is now redundant and removed,
+  // since this one already covers it). Resets after each successful
+  // submission, so the next request starts gated again too.
+  bool _calledForThisAttempt = false;
+
   @override
   void initState() { super.initState(); _load(); }
 
@@ -62,11 +73,6 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
     final otherTeachers = employeeId != null
         ? await SupabaseService.fetchOtherTeachers(employeeId)
         : <Map<String, dynamic>>[];
-    // Fetched up front (not lazily on tap, like the WhatsApp send) because a
-    // same-day request needs to know on sheet-build whether a number even
-    // exists, to decide if the call-first gate applies at all.
-    final principalContact = await SupabaseService.fetchPrincipalContact();
-    final managementPhone = principalContact?['phone']?.toString().trim();
 
     // One row per (subject being covered, teacher covering it) - both
     // optional per row until the teacher actually picks something, so an
@@ -76,10 +82,6 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
       {'id': 0, 'pairKey': null, 'teacherId': null, 'teacherName': null},
     ];
 
-    // Same-day leave (From Date = today) requires calling management
-    // before Submit unlocks - unless no number is on file, in which case
-    // there's nothing to gate on and the normal flow applies.
-    bool informedViaCall = false;
     bool submitting = false;
 
     if (!mounted) return;
@@ -131,7 +133,6 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
                       setS(() {
                         fromDate = d;
                         if (toDate == null || toDate!.isBefore(d)) toDate = d;
-                        informedViaCall = false; // re-gate: date changed, same-day status may have changed
                       });
                     }
                   },
@@ -158,47 +159,6 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
                     prefixIcon: Icon(Icons.edit_outlined, color: AppColors.navy, size: 20),
                   ),
                 ),
-                if (_isToday(fromDate) && managementPhone != null && managementPhone.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.orangeLight,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.orange.withValues(alpha: .4)),
-                    ),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Same-Day Leave', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
-                      const SizedBox(height: 3),
-                      Text(
-                        "Leave for today needs a heads-up call to ${principalContact?['name'] ?? 'management'} before you can submit.",
-                        style: const TextStyle(fontSize: 11.5, color: AppColors.textLight),
-                      ),
-                      const SizedBox(height: 10),
-                      GestureDetector(
-                        onTap: () async {
-                          await _callManagement(managementPhone);
-                          setS(() => informedViaCall = true);
-                        },
-                        child: Container(
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: informedViaCall ? AppColors.green : AppColors.orange,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(informedViaCall ? Icons.check_circle_rounded : Icons.call_rounded, color: Colors.white, size: 18),
-                            const SizedBox(width: 8),
-                            Text(
-                              informedViaCall ? 'Informed Via Call' : 'Call ${principalContact?['name'] ?? 'Management'} ($managementPhone)',
-                              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
-                            ),
-                          ])),
-                        ),
-                      ),
-                    ]),
-                  ),
-                ],
                 if (classSubjectPairs.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   const Text('Managed By (optional)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
@@ -273,6 +233,21 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
                   ),
                 ],
                 const SizedBox(height: 14),
+                // REQ-BUG (2026-12-01): "By default, the Leave [Submit]
+                // option should remain disabled, displaying an appropriate
+                // notice. On the first click, the user should be redirected
+                // to the calling interface. After returning, the user
+                // should be able to proceed with the submission." - gates
+                // Submit itself (not access to the form): the button stays
+                // visually disabled and the notice below shows until the
+                // teacher has called the office once for this request;
+                // that first tap places the call instead of submitting,
+                // the next tap actually submits.
+                if (!_calledForThisAttempt) ...[
+                  const Text('Please call the school office before you can submit this request.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textLight, fontStyle: FontStyle.italic)),
+                  const SizedBox(height: 8),
+                ],
                 GestureDetector(
                   // REQ-BUG-096 (2026-11-20 full-system audit): this had no
                   // try/catch at all (zero error feedback on failure,
@@ -280,6 +255,25 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
                   // gaps) and no guard against a double-tap submitting two
                   // identical leave requests on a slow network.
                   onTap: submitting ? null : () async {
+                    if (!_calledForThisAttempt) {
+                      final principalContact = await SupabaseService.fetchPrincipalContact();
+                      final phone = principalContact?['phone']?.toString().trim();
+                      if (phone == null || phone.isEmpty) {
+                        // Nothing configured to call - nothing to gate on,
+                        // don't trap the teacher over missing admin setup.
+                        setS(() => _calledForThisAttempt = true);
+                        return;
+                      }
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
+                          content: Text('Please call ${principalContact?['name'] ?? 'the school office'} before submitting.'),
+                          behavior: SnackBarBehavior.floating,
+                        ));
+                      }
+                      await _callManagement(phone);
+                      setS(() => _calledForThisAttempt = true);
+                      return;
+                    }
                     if (fromDate == null || toDate == null) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                         content: Text('Please pick from and to dates'), behavior: SnackBarBehavior.floating));
@@ -288,11 +282,6 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
                     if (reasonCtrl.text.trim().isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                         content: Text('Please enter a reason'), behavior: SnackBarBehavior.floating));
-                      return;
-                    }
-                    if (_isToday(fromDate) && managementPhone != null && managementPhone.isNotEmpty && !informedViaCall) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text('Please call management first for a same-day leave'), behavior: SnackBarBehavior.floating));
                       return;
                     }
                     if (employeeId == null || sessionToken == null) {
@@ -310,6 +299,7 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
                         reason: reasonCtrl.text.trim(),
                       );
                       if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) setState(() => _calledForThisAttempt = false);
                       _load();
                     } catch (e) {
                       setS(() => submitting = false);
@@ -322,27 +312,27 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
                   child: Container(
                     height: 52,
                     decoration: BoxDecoration(
-                      gradient: AppColors.navyGradient,
+                      gradient: _calledForThisAttempt ? AppColors.navyGradient : null,
+                      color: _calledForThisAttempt ? null : AppColors.border,
                       borderRadius: BorderRadius.circular(14),
-                      boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: submitting ? .15 : .35), blurRadius: 16, offset: const Offset(0, 6))],
+                      boxShadow: _calledForThisAttempt
+                          ? [BoxShadow(color: AppColors.navy.withValues(alpha: submitting ? .15 : .35), blurRadius: 16, offset: const Offset(0, 6))]
+                          : null,
                     ),
                     child: Center(child: submitting
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(Icons.send_rounded, color: Colors.white, size: 20),
-                            SizedBox(width: 8),
-                            Text('Submit Request', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700, fontFamily: 'Poppins')),
+                        : Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(_calledForThisAttempt ? Icons.send_rounded : Icons.call_rounded,
+                              color: _calledForThisAttempt ? Colors.white : AppColors.textHint, size: 20),
+                            const SizedBox(width: 8),
+                            Text(_calledForThisAttempt ? 'Submit Request' : 'Call Office to Submit',
+                              style: TextStyle(color: _calledForThisAttempt ? Colors.white : AppColors.textHint, fontSize: 15, fontWeight: FontWeight.w700, fontFamily: 'Poppins')),
                           ])),
                   ),
                 ),
                 const SizedBox(height: 10),
                 GestureDetector(
                   onTap: () {
-                    if (_isToday(fromDate) && managementPhone != null && managementPhone.isNotEmpty && !informedViaCall) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text('Please call management first for a same-day leave'), behavior: SnackBarBehavior.floating));
-                      return;
-                    }
                     _sendLeaveWhatsApp(
                       fromDate: fromDate, toDate: toDate, reason: reasonCtrl.text,
                       managedRows: managedRows, teacherName: teacherName,
@@ -477,12 +467,6 @@ class _TeacherLeavePageState extends State<TeacherLeavePage> {
   Future<void> _callManagement(String rawPhone) async {
     final digits = rawPhone.replaceAll(RegExp(r'\D'), '');
     await launchUrl(Uri(scheme: 'tel', path: digits), mode: LaunchMode.externalApplication);
-  }
-
-  bool _isToday(DateTime? date) {
-    if (date == null) return false;
-    final now = DateTime.now();
-    return date.year == now.year && date.month == now.month && date.day == now.day;
   }
 
   Widget _dateBox(String label, DateTime? date) => Container(

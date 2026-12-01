@@ -2,8 +2,13 @@ abstract class Routes {
   static const splash           = '/';
   static const login            = '/login';
   static const teacherHome      = '/teacher/home';
+  // teacherAttend now opens the merged Attendance module (Teacher Attendance
+  // + Student Attendance tabs, 2026-12-01) - the old separate
+  // teacherMyAttend named route was removed since nothing but the dashboard
+  // tile folded into this module used it (Admin Workspace's own "My
+  // Attendance" tile is a distinct non-teaching-admin use case and
+  // navigates to TeacherMyAttendancePage directly, not via a named route).
   static const teacherAttend    = '/teacher/attendance';
-  static const teacherMyAttend  = '/teacher/my-attendance';
   static const teacherStudents  = '/teacher/students';
   static const teacherMarks     = '/teacher/marks';
   static const teacherHomework  = '/teacher/homework';
@@ -17,7 +22,10 @@ abstract class Routes {
   static const teacherRules     = '/teacher/rules';
   static const teacherTimetable = '/teacher/timetable';
   static const teacherLeave     = '/teacher/leave';
-  static const teacherDailyTasks = '/teacher/daily-tasks';
+  // teacherTasks now opens the merged Tasks module (My Tasks + Regular
+  // Tasks tabs, 2026-12-01) - the old separate teacherDailyTasks named
+  // route was removed since nothing but the dashboard tile folded into
+  // this module used it.
   static const teacherDailyLog  = '/teacher/daily-log';
   static const teacherNotebook  = '/teacher/notebook';
   static const teacherNotebookReport = '/teacher/notebook-report';

@@ -11,7 +11,7 @@ import '../../../../common/widgets/notification_bell.dart';
 import '../../../../common/widgets/recent_notices_sheet.dart';
 import '../../../../common/widgets/birthday_celebration_overlay.dart';
 import '../../../../app/routes/app_routes.dart';
-import '../attendance/teacher_attendance_page.dart';
+import '../attendance/teacher_attendance_module_page.dart';
 import '../exams/teacher_exams_page.dart';
 import '../homework/teacher_homework_page.dart';
 import '../notices/teacher_notices_page.dart';
@@ -46,7 +46,7 @@ class _TeacherHomeState extends State<TeacherHome> with SingleTickerProviderStat
 
   List<Widget> get _pages => [
     const TeacherDashboardTab(),
-    const TeacherAttendancePage(embedded: true),
+    const TeacherAttendanceModulePage(embedded: true),
     const TeacherExamsPage(embedded: true),
     const TeacherHomeworkPage(embedded: true),
     const TeacherNoticesPage(embedded: true),

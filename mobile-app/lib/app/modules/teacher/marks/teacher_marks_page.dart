@@ -13,10 +13,19 @@ class TeacherMarksPage extends StatefulWidget {
   final bool embedded;
   const TeacherMarksPage({super.key, this.embedded = false});
   @override
-  State<TeacherMarksPage> createState() => _TeacherMarksPageState();
+  State<TeacherMarksPage> createState() => TeacherMarksPageState();
 }
 
-class _TeacherMarksPageState extends State<TeacherMarksPage> {
+// REQ-BUG (2026-12-01): public (was _TeacherMarksPageState) so the parent
+// TeacherExamsPage can reach isAtRoot/goBack below via a GlobalKey, same
+// fix/reasoning as TeacherOfficialExamsPageState's own isAtRoot/goBack -
+// this page is always embedded there, so its own back arrow (which already
+// steps out of _selExam correctly) never runs; only the parent's PopScope
+// does, and it previously only ever checked the Main Exams tab's state,
+// never this one - the system back gesture on the Monthly Test tab, mid
+// marks-entry, popped straight past this page to wherever it was opened
+// from instead of back to the exam list.
+class TeacherMarksPageState extends State<TeacherMarksPage> {
   // Mine = exams this teacher personally conducted. Class Overview = every
   // exam given to their own class, by any teacher - only meaningful (and
   // only shown) for an actual class teacher. Previously this page showed
@@ -42,6 +51,11 @@ class _TeacherMarksPageState extends State<TeacherMarksPage> {
     for (final c in _markCtrl.values) { c.dispose(); }
     _markCtrl.clear();
   }
+
+  // Public API for the embedding parent (TeacherExamsPage) - see class-level
+  // comment above.
+  bool get isAtRoot => _selExam == null;
+  void goBack() { _clearMarkControllers(); setState(() => _selExam = null); }
 
   @override
   void dispose() {
