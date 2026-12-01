@@ -77,6 +77,29 @@ export async function saveFeeReminderTemplates(templates) {
   if (error) throw error;
 }
 
+// ── Exam Reminder Lead Time ───────────────────────────────────────
+// REQ-FEAT-030: how many days before an exam its push reminder fires -
+// read fresh by the send_exam_reminders() pg_cron job on every run (see
+// mobile-app/SUPABASE_EXAM_REMINDERS.sql), so a change here takes effect
+// on the very next scheduled run with no redeploy.
+export async function getExamReminderLeadDays() {
+  const { data, error } = await supabase
+    .from("school_profile")
+    .select("exam_reminder_lead_days")
+    .limit(1)
+    .single();
+  if (error) throw error;
+  return data?.exam_reminder_lead_days ?? 1;
+}
+
+export async function saveExamReminderLeadDays(days) {
+  const { error } = await supabase
+    .from("school_profile")
+    .update({ exam_reminder_lead_days: days, updated_at: new Date().toISOString() })
+    .not("id", "is", null);
+  if (error) throw error;
+}
+
 export async function savePeriodDefs(defs) {
   const { error } = await supabase
     .from("school_profile")

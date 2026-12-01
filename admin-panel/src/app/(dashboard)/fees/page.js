@@ -17,6 +17,7 @@ import {
 } from "@/lib/feesService";
 import { getActiveClasses, getFeeReminderTemplates } from "@/lib/settingsService";
 import { bagItemAllowedForClass } from "@/lib/studentService";
+import authedFetch from "@/lib/authedFetch";
 import DateInputDMY from "@/components/DateInputDMY";
 
 // ── Default Fees Structure (fallback when DB has no fee_structures rows) ──
@@ -698,13 +699,45 @@ export default function FeesPage() {
     if (first) setReminderMsg(buildReminderMsg(first, d, templates, feesMap));
   };
 
-  const handleSendMessage = () => {
-    if (msgRecipient === "all") {
-      if (!customMsg.trim()) { alert("Please type a message."); return; }
-      alert(`Message sent to all ${students.length} students! (FCM integration pending)`);
-    } else {
-      if (selectedIncomplete.size === 0) { alert("No students selected."); return; }
-      alert(`Fee reminder sent to ${selectedIncomplete.size} student(s)! (FCM integration pending)`);
+  const [sendingMsg, setSendingMsg] = useState(false);
+
+  // REQ-FEAT-030: real push send, replacing the old stub alert. The server
+  // route holds the push secret - this just builds what to send and reports
+  // what came back; it never talks to send-push directly.
+  const handleSendMessage = async () => {
+    if (sendingMsg) return;
+    setSendingMsg(true);
+    try {
+      if (msgRecipient === "all") {
+        if (!customMsg.trim()) { alert("Please type a message."); return; }
+        const res = await authedFetch("/api/fees/send-reminder", {
+          method: "POST",
+          body: JSON.stringify({ audience: "students", title: "Message from School", text: customMsg.trim() }),
+        });
+        alert(res.configured === false
+          ? "Push notifications aren't set up yet - nothing was sent."
+          : `Sent to ${res.sent} of ${res.requested ?? students.length} student device(s).`);
+      } else {
+        if (selectedIncomplete.size === 0) { alert("No students selected."); return; }
+        const recipients = incompleteStudents
+          .filter(s => selectedIncomplete.has(s.enrollment))
+          .map(s => ({
+            studentId: s._studentId,
+            title: "Fee Reminder",
+            body: buildLangMessage(s, msgLastDate, "en", templates, feesMap),
+          }));
+        const res = await authedFetch("/api/fees/send-reminder", {
+          method: "POST",
+          body: JSON.stringify({ recipients }),
+        });
+        alert(res.configured === false
+          ? "Push notifications aren't set up yet - nothing was sent."
+          : `Sent to ${res.sent} of ${recipients.length} student device(s).`);
+      }
+    } catch (e) {
+      alert(e.message || "Failed to send reminder.");
+    } finally {
+      setSendingMsg(false);
     }
   };
 
@@ -959,12 +992,15 @@ export default function FeesPage() {
                 <div className="flex justify-end">
                   <button
                     onClick={handleSendMessage}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 bg-school-navy hover:bg-school-navy-dark text-white text-sm font-semibold rounded-xl transition-colors shadow-sm"
+                    disabled={sendingMsg}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 bg-school-navy hover:bg-school-navy-dark disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors shadow-sm"
                   >
                     <Send className="w-4 h-4" />
-                    {msgRecipient === "all"
-                      ? `Send to All ${students.length} Students`
-                      : `Send to ${selectedIncomplete.size} Student${selectedIncomplete.size !== 1 ? "s" : ""}`}
+                    {sendingMsg
+                      ? "Sending…"
+                      : msgRecipient === "all"
+                        ? `Send to All ${students.length} Students`
+                        : `Send to ${selectedIncomplete.size} Student${selectedIncomplete.size !== 1 ? "s" : ""}`}
                   </button>
                 </div>
               </div>

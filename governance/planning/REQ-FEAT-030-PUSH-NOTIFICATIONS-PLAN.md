@@ -20,6 +20,87 @@ from `auth_service.dart`) cannot be wired yet — applying the `google-services`
 with no `google-services.json` present breaks every mobile build (all 3 flavors) immediately,
 not just at runtime. Needs the Firebase project created first (see "Next step" in chat).
 
+**Rollout steps 2–6 progress (2026-12-01) — everything that doesn't need Firebase to exist is
+now built and verified; only the actual FCM send is blocked:**
+- Step 2 (`send-push` Edge Function): deployed (`mobile-app/supabase/functions/send-push/index.ts`,
+  `verify_jwt=false`, own shared-secret check via `get_app_secret`). Live-tested via `net.http_post`
+  (same path the DB triggers use) and via `curl` directly against the REST endpoint: wrong secret →
+  401; correct secret + no matching device_tokens → `{requested:0}`; correct secret + a real
+  registered token → `{requested:1, configured:false}` (reports who *would* be pushed to without
+  pretending a send happened, since no FCM credentials exist yet).
+- Step 3 (Notices trigger) + Step 4 (Student Alerts trigger): both live
+  (`mobile-app/SUPABASE_PUSH_INFRA.sql`) — `AFTER INSERT` triggers, each wrapped in its own
+  `BEGIN/EXCEPTION WHEN OTHERS THEN NULL` so a push-dispatch failure can never block or roll back
+  the actual notice/alert insert. Notice audience mapping confirmed against the two real
+  audience lists the apps already query (`teacher_notices_page.dart`/`teacher_home.dart`:
+  Everyone/All Staff/Management; `student_home.dart`: Everyone/All Students/Parents).
+- Step 6 (Exam reminders): built out of order (before step 5) since it only needed the Edge
+  Function, not Firebase. `school_profile.exam_reminder_lead_days` (new Settings field, see
+  below) + `exams.reminder_sent_at` + a `send_exam_reminders()` function on a daily `pg_cron`
+  job (`30 1 * * *` = 07:00 IST) — `mobile-app/SUPABASE_EXAM_REMINDERS.sql`. Live-verified with a
+  throwaway exam row: correctly resolved the class's real enrolled students, dispatched via
+  send-push, set `reminder_sent_at`, and a second run did **not** re-dispatch (idempotent) — test
+  row removed afterward, zero residue. Admin Settings UI: new "Exam Reminder" card in the Exams
+  tab (`admin-panel/src/app/(dashboard)/settings/ExamsTab.js`), same auto-save-on-blur pattern as
+  the existing Monthly Test max-marks field.
+- Step 5 (Fee reminders): the stub `alert(...'FCM integration pending'...)` at
+  `fees/page.js:~707` is replaced with a real call through a new authenticated API route,
+  `admin-panel/src/app/api/fees/send-reminder/route.js` (same `getAdminClient`/
+  `requireAdminSession` pattern as every other admin-panel route; holds the push secret
+  server-side only, browser never sees it). Each selected student gets their own personalized
+  message (built client-side via the existing `buildLangMessage`, since `{name}`/`{amount}`/
+  `{roll}` differ per student) sent as a separate `send-push` call; the "message to all students"
+  mode sends one shared message via `audience:"students"`. Verified: `npm run lint` clean;
+  dev-server compiled `/fees` and the new route cleanly; unauthenticated POST → 401.
+
+**Bug found and fixed along the way, unrelated to push:** `staff_admin_dashboard_summary` (the
+Teacher app's Admin Workspace dashboard RPC) was wrongly marked `STABLE`, which made PostgREST
+reject its internal session-renewal `UPDATE` for every admin, every time — see REQ-BUG-031 above
+this entry in TODO.md. Found while live-testing push RPCs over the real REST API rather than
+only via direct SQL, which is what exposed it.
+
+**Firebase project created + wired end-to-end (2026-12-01), via Claude in Chrome (user: "take
+browser control using claude in chrome"):** project "Satyam Stars School" (id
+`satyam-stars-school`), 3 Android apps registered (teacher/student for real push; attendance
+registered too solely so the Gradle plugin doesn't fail that flavor's build looking for a
+non-existent client entry - it never initializes Firebase in Dart, see every guard below).
+`google-services.json` (covers all 3) placed at `mobile-app/android/app/google-services.json`.
+Service-account JSON generated and stored via `vault.create_secret(..., 'fcm_service_account_json', ...)`
+- never read into a session beyond the one Read needed to transport it there, never pasted into
+chat, local download deleted immediately after. **Live-verified the full FCM credential path**:
+registered a throwaway device token, called `send-push` for real - `configured:true`, FCM
+correctly rejected the fake token as unregistered and the function self-deleted it (confirms the
+OAuth2 service-account exchange works, not just a stub response).
+
+**Client-side wiring done (2026-12-01):** `com.google.gms.google-services` Gradle plugin applied
+(`android/settings.gradle.kts` + `android/app/build.gradle.kts`), `POST_NOTIFICATIONS` permission
++ default notification channel/icon meta-data added to `AndroidManifest.xml`, core library
+desugaring enabled (required by `flutter_local_notifications`). New
+`lib/core/services/push_notification_service.dart` - channel creation, permission request,
+foreground message display (FCM doesn't auto-show a banner while foregrounded on Android),
+background handler, tap-to-open routing by payload `type`, token register/unregister wired into
+`auth_service.dart`'s `_saveSession`/`signOut` and `app_bootstrap.dart`'s session-restore path.
+Deliberately takes the subject identity as parameters rather than importing `AuthService`
+directly, to avoid a circular import (`auth_service.dart` needs to call this service too).
+
+**Real bug hit and fixed during live device testing:** the very first build calling
+`FirebaseMessaging.instance.requestPermission()` **before** `runApp()` reproduced the exact
+REQ-BUG-030 symptom (confirmed live: "Total frames rendered: 0", 1629 native predraw-retry
+cycles) - the permission dialog needs an actual drawn window to attach to, so awaiting it
+pre-`runApp()` is a real deadlock, not just bad practice. Fixed by moving all of
+`PushNotificationService.init()` (and the token registration that follows it) to fire
+unawaited *after* `runApp()`. Re-verified live: cold start now reaches the Teacher Sign In
+screen normally (`LaunchState: COLD`, permission dialog shown as its own proper Activity, not
+blocking the first frame); `flutter build apk --release` for teacher succeeds, and the
+attendance kiosk flavor (`--debug`) still builds clean with the plugin applied.
+
+**Not yet verified:** no real login has happened yet on the rebuilt test device
+(`device_tokens` confirmed empty), so the actual register-token-on-login path and a real
+delivered notification (banner + sound) are built and reasoned through but not watched
+succeeding end-to-end on a physical tap. Do that next: log in on the device, confirm a new
+`device_tokens` row appears, then post a real Notice from the admin panel and confirm it
+arrives.
+
 **Origin:** user asked "does our teachers and student app push notification with notification
 sound?" (2026-11-30). Confirmed by reading `pubspec.yaml` + `android/` + grepping the whole repo:
 no `firebase_messaging`, no `flutter_local_notifications`, no `google-services.json`, no device-

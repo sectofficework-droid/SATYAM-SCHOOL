@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Award, Plus, Trash2, Pencil, Save, X, Check, ChevronDown, ChevronUp,
-  Lock, LockOpen, CalendarDays, ClipboardList,
+  Lock, LockOpen, CalendarDays, ClipboardList, BellRing,
 } from "lucide-react";
-import { getAcademicYears, getClassesWithSections, getAllClassSubjects } from "@/lib/settingsService";
+import {
+  getAcademicYears, getClassesWithSections, getAllClassSubjects,
+  getExamReminderLeadDays, saveExamReminderLeadDays,
+} from "@/lib/settingsService";
 import {
   getOfficialExams, createOfficialExam, updateOfficialExam, deleteOfficialExam,
   isExamUnlocked, getExamSubjectConfig, saveExamSubjectMaxMarks, saveExamSubjectMaxMarksBulk,
@@ -184,6 +187,64 @@ function MonthlyTestSettings() {
               min="1"
               className={inp + " w-24 text-center"}
               defaultValue={maxMarks}
+              onBlur={e => handleSave(e.target.value)}
+            />
+            {saved && <Check className="w-3.5 h-3.5 text-green-500 flex-shrink-0"/>}
+          </div>
+        )}
+      </div>
+      {error && <p className="px-5 pb-3 text-xs text-red-500">{error}</p>}
+    </div>
+  );
+}
+
+// REQ-FEAT-030: how many days before an exam its push-notification reminder
+// fires - read fresh by the send_exam_reminders() pg_cron job on every run
+// (mobile-app/SUPABASE_EXAM_REMINDERS.sql), so a change here takes effect on
+// the very next scheduled run (daily, 07:00 IST) with no redeploy. Same
+// auto-save-on-blur pattern as MonthlyTestSettings above.
+function ExamReminderSettings() {
+  const [days, setDays] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    getExamReminderLeadDays().then(setDays).finally(() => setLoading(false));
+  }, []);
+
+  async function handleSave(value) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0) { setError("Enter a whole number of days (0 or more)."); return; }
+    setError("");
+    setDays(n);
+    await saveExamReminderLeadDays(n);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1500);
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="px-5 py-4 border-b border-gray-100">
+        <h3 className="text-sm font-bold text-gray-700">Exam Reminder</h3>
+        <p className="text-xs text-gray-400 mt-0.5">
+          How many days before an exam students get a push notification reminder.
+        </p>
+      </div>
+      <div className="px-5 py-4 flex items-center gap-3">
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-amber-50">
+          <BellRing className="w-4 h-4 text-amber-600"/>
+        </div>
+        {loading ? (
+          <p className="text-xs text-gray-400">Loading…</p>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-gray-500 whitespace-nowrap">Days Before Exam</span>
+            <input
+              type="number"
+              min="0"
+              className={inp + " w-24 text-center"}
+              defaultValue={days}
               onBlur={e => handleSave(e.target.value)}
             />
             {saved && <Check className="w-3.5 h-3.5 text-green-500 flex-shrink-0"/>}
@@ -410,6 +471,7 @@ export default function ExamsTab() {
   return (
     <div className="space-y-4">
       <MonthlyTestSettings/>
+      <ExamReminderSettings/>
       <MonthlyTestsList classesWithSections={classesWithSections}/>
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-100">

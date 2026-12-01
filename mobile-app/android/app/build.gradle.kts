@@ -5,6 +5,10 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    // REQ-FEAT-030: must come after com.android.application; reads
+    // google-services.json and makes its values available to firebase_core
+    // at runtime via a generated resource.
+    id("com.google.gms.google-services")
 }
 
 // Release signing - key.properties/upload-keystore.jks are gitignored and
@@ -26,6 +30,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // flutter_local_notifications (REQ-FEAT-030) requires this.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -119,4 +125,6 @@ dependencies {
     // instead of the legacy platform dialog style the app's base theme
     // would otherwise produce.
     implementation("com.google.android.material:material:1.12.0")
+    // Required by isCoreLibraryDesugaringEnabled above.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.3")
 }

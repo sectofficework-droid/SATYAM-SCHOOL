@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "388695221260",
+    "project_id": "satyam-stars-school",
+    "storage_bucket": "satyam-stars-school.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:388695221260:android:84b5179094f3217a4fba29",
+        "android_client_info": {
+          "package_name": "com.satyamstars.attendance"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnXHpozDYGNZanlTl3kE7Lx7dVxD98KQ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:388695221260:android:c258c51ba2e2821c4fba29",
+        "android_client_info": {
+          "package_name": "com.satyamstars.student"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnXHpozDYGNZanlTl3kE7Lx7dVxD98KQ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:388695221260:android:b5fc392800a41f7f4fba29",
+        "android_client_info": {
+          "package_name": "com.satyamstars.teacher"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnXHpozDYGNZanlTl3kE7Lx7dVxD98KQ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

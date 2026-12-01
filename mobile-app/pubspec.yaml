@@ -16,6 +16,13 @@ dependencies:
   # Supabase
   supabase_flutter: ^2.5.6
 
+  # Push notifications (REQ-FEAT-030) - Teacher/Student flavors only; the
+  # Attendance kiosk never initializes these (see AppConfig.lockedRole guard
+  # in app_bootstrap.dart).
+  firebase_core: ^3.8.0
+  firebase_messaging: ^15.1.6
+  flutter_local_notifications: ^18.0.1
+
   # UI
   flutter_svg: ^2.0.10+1
   shimmer: ^3.0.0

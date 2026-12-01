@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_service.dart';
+import 'push_notification_service.dart';
 import '../app_config.dart';
 
 // kiosk: the standalone Attendance flavor - never persists a session (see
@@ -216,6 +218,19 @@ class AuthService extends GetxService {
     profile.value    = p;
     role.value       = roleStr == 'teacher' ? UserRole.teacher : UserRole.student;
     isLoggedIn.value = true;
+
+    // REQ-FEAT-030: every real login/impersonation/sibling-switch flows
+    // through here, so this is the one place that needs to register the
+    // device's push token for whoever is now active - not awaited, same
+    // "don't let a non-critical network call delay the UI" posture as the
+    // rest of this file.
+    final subjectId = p['id'] as String?;
+    final token = p['session_token'] as String?;
+    if (subjectId != null && token != null) {
+      unawaited(PushNotificationService.instance.registerForCurrentSession(
+        subjectType: roleStr, subjectId: subjectId, sessionToken: token,
+      ));
+    }
   }
 
   // Merges fields (e.g. after a profile edit) into the cached session
@@ -228,6 +243,13 @@ class AuthService extends GetxService {
   }
 
   Future<void> signOut() async {
+    // Best-effort, and deliberately before the session itself is revoked
+    // below - unregisterCurrentDevice() only needs possession of the FCM
+    // token (see SUPABASE_DEVICE_TOKENS.sql), so ordering doesn't strictly
+    // matter here, but stopping pushes for this identity as early as
+    // possible in the sign-out sequence is the safer default.
+    await PushNotificationService.instance.unregisterCurrentDevice();
+
     // Best-effort server-side revocation - a network failure here shouldn't
     // block the local sign-out (the token still expires on its own within
     // 7 days either way).

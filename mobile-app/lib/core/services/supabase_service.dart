@@ -1431,6 +1431,24 @@ class SupabaseService {
     return Map<String, dynamic>.from(res as Map);
   }
 
+  // Push notifications (REQ-FEAT-030) ──────────────────────────────────────────
+
+  static Future<void> registerDeviceToken({
+    required String subjectType, required String subjectId, required String sessionToken, required String fcmToken,
+  }) async {
+    await client.rpc('register_device_token', params: {
+      'p_subject_type': subjectType, 'p_subject_id': subjectId,
+      'p_session_token': sessionToken, 'p_fcm_token': fcmToken,
+    });
+  }
+
+  // Deliberately NOT session-gated server-side (see SUPABASE_DEVICE_TOKENS.sql) -
+  // called from AuthService.signOut() even when the local session is already
+  // being torn down, so this must work on possession of the token alone.
+  static Future<void> unregisterDeviceToken(String fcmToken) async {
+    await client.rpc('unregister_device_token', params: {'p_fcm_token': fcmToken});
+  }
+
   // Teacher settings ──────────────────────────────────────────────────────────
 
   // Returns null both when the employee id doesn't match a row and when

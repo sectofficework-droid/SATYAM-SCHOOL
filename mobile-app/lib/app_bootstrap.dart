@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/auth_service.dart';
+import 'core/services/push_notification_service.dart';
 import 'core/app_config.dart';
 import 'core/utils/diagnostic_logger.dart';
 import 'app/routes/app_routes.dart';
@@ -87,7 +89,46 @@ Future<void> runSatyamApp({
       await authService.initSession().timeout(const Duration(seconds: 5));
     } catch (_) {}
 
+    // REQ-FEAT-030: push notifications - skipped entirely for the kiosk
+    // flavor. Firebase.initializeApp() itself is pure native-SDK setup (no
+    // UI involved) so it's safe to await here with a bound, same posture as
+    // everything else above.
+    if (role != UserRole.kiosk) {
+      try {
+        await Firebase.initializeApp().timeout(const Duration(seconds: 8));
+      } catch (error, stack) {
+        DiagnosticLogger.instance.error('Firebase.initializeApp failed or timed out: $error', {'stack': stack.toString()});
+      }
+    }
+
     runApp(SatyamSchoolApp(pages: pages));
+
+    // PushNotificationService.init() calls FirebaseMessaging.requestPermission(),
+    // which shows a system dialog attached to the app's own window - calling
+    // it before runApp() creates a real deadlock (confirmed live via adb:
+    // "Total frames rendered: 0" + an unbounded native predraw retry loop,
+    // the exact same class of symptom as the REQ-BUG above, caused this
+    // time by requesting a permission before there was any window to attach
+    // its dialog to). Fire-and-forget after runApp() instead, so it runs
+    // once the window actually exists and can never block startup again.
+    if (role != UserRole.kiosk) {
+      unawaited(() async {
+        try {
+          await PushNotificationService.instance.init();
+          final profile = authService.profile.value;
+          final sessionToken = authService.sessionToken;
+          final subjectId = profile?['id'] as String?;
+          if (subjectId != null && sessionToken != null) {
+            await PushNotificationService.instance.registerForCurrentSession(
+              subjectType: role == UserRole.teacher ? 'teacher' : 'student',
+              subjectId: subjectId, sessionToken: sessionToken,
+            );
+          }
+        } catch (error, stack) {
+          DiagnosticLogger.instance.error('Push notification init failed: $error', {'stack': stack.toString()});
+        }
+      }());
+    }
   }, (Object error, StackTrace stack) {
     DiagnosticLogger.instance.fatal(error.toString(), {'stack': stack.toString(), 'source': 'runZonedGuarded'});
   });

@@ -29,6 +29,12 @@ plugins {
     // 3.47+ and android.builtInKotlin=true is set.
     id("com.android.application") version "8.13.0" apply false
     id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+    // REQ-FEAT-030: reads android/app/google-services.json (now covers all 3
+    // flavors' applicationIds - teacher/student for real push, attendance
+    // registered too solely so this plugin doesn't fail that flavor's build
+    // looking for a non-existent client entry) and injects Firebase config
+    // into the app module at build time.
+    id("com.google.gms.google-services") version "4.4.3" apply false
 }
 
 include(":app")
