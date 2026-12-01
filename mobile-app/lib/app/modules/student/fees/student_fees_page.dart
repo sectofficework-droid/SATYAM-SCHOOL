@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/supabase_service.dart';
@@ -15,11 +16,20 @@ class _StudentFeesPageState extends State<StudentFeesPage> {
   Map<String, dynamic>? _data;
   bool _loading = true;
   String? _error;
+  // mobile_sessions expires after 7 days of inactivity (sliding, renewed
+  // only by a successful gated RPC); the cached sessionToken can go stale
+  // without the student being logged out locally. Distinguish that
+  // unretryable case - same "Not authorized" message SupabaseService's
+  // _isTransientNetworkError already treats specially - so the error state
+  // can offer a real fix (log in again mints a fresh token) instead of just
+  // a dead-end message.
+  bool _sessionExpired = false;
 
   @override
   void initState() { super.initState(); _load(); }
 
   Future<void> _load() async {
+    setState(() { _loading = true; _error = null; _sessionExpired = false; });
     try {
       final profile   = AuthService.to.profile.value ?? {};
       final studentId = profile['id'] as String? ?? '';
@@ -31,7 +41,15 @@ class _StudentFeesPageState extends State<StudentFeesPage> {
       final data = await SupabaseService.fetchFees(studentId, sessionToken);
       if (mounted) setState(() { _data = data; _loading = false; });
     } catch (e) {
-      if (mounted) setState(() { _loading = false; _error = 'Failed to load fees.'; });
+      if (!mounted) return;
+      final sessionExpired = e is PostgrestException && e.message == 'Not authorized';
+      setState(() {
+        _loading = false;
+        _sessionExpired = sessionExpired;
+        _error = sessionExpired
+            ? 'Your session has expired. Please log in again.'
+            : 'Failed to load fees.';
+      });
     }
   }
 
@@ -40,7 +58,7 @@ class _StudentFeesPageState extends State<StudentFeesPage> {
     final body = _loading
         ? const Center(child: CircularProgressIndicator())
         : _error != null
-            ? Center(child: Text(_error!, style: const TextStyle(color: AppColors.textLight)))
+            ? _buildError()
             : _buildContent();
 
     if (widget.embedded) return body;
@@ -52,6 +70,29 @@ class _StudentFeesPageState extends State<StudentFeesPage> {
       body: body,
     );
   }
+
+  Widget _buildError() => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(_error!, textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.textLight)),
+          const SizedBox(height: 16),
+          _sessionExpired
+              ? ElevatedButton(
+                  onPressed: () => AuthService.to.signOut(),
+                  child: const Text('Log In Again'),
+                )
+              : OutlinedButton(
+                  onPressed: _load,
+                  child: const Text('Retry'),
+                ),
+        ],
+      ),
+    ),
+  );
 
   Widget _buildContent() {
     final fmt      = NumberFormat('#,##0', 'en_IN');

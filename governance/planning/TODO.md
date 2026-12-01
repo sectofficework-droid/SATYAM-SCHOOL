@@ -1,5 +1,135 @@
 # TODO.md — SATYAM-SCHOOL
 
+## REQ-BUG-031: Admin Workspace dashboard "Could not load dashboard." — 2026-12-01
+## (user: "the dashboard of admin panel is not working why?" -> "in ssis app i am
+## saying" -> confirmed live on real device/real account)
+
+First ruled out the Next.js admin-panel website entirely (healthy: 200 OK on the real
+Vercel production URL `satyam-stars-international-school-a-six.vercel.app`, zero
+runtime errors in Vercel's last 48h) - user meant the Teacher mobile app's Admin
+Workspace dashboard tile (`AdminWorkspaceHome`), not the website. Live-reproduced on
+the user's own real senior_admin account on the connected test device - persistent
+"Could not load dashboard." + Retry, survived a fresh re-login, not session-expiry
+related (ruled out via REST-level testing).
+
+**Root cause:** `staff_admin_dashboard_summary` was wrongly declared `STABLE` -
+PostgREST runs STABLE functions in a read-only transaction, and this function's
+internal `verify_mobile_session()` call does a real `UPDATE` (session-renewal),
+which got rejected every time via the real API (`25006 read_only_sql_transaction`).
+Direct SQL testing (bypasses PostgREST's read-only wrapper) always showed it working
+fine, which is exactly why this stayed hidden - comparison against `get_student_fees`
+(same session pattern, correctly `VOLATILE`) is what confirmed this one function was
+the outlier. Broken for every admin since this feature shipped, not introduced by any
+2026-12-01 work.
+
+**Fixed:** `mobile-app/SUPABASE_FIX_DASHBOARD_SUMMARY_VOLATILITY.sql` -
+`ALTER FUNCTION staff_admin_dashboard_summary(uuid, text) VOLATILE;`, applied live via
+Supabase MCP. Pure DB-side fix, no app rebuild needed. **Verified**: re-tested over the
+real REST API (200 OK with real counts, was 405 before); confirmed live on the user's
+own device/account via screenshot - dashboard now shows real numbers (5 classes marked,
+4 pending edits, etc.) after tapping Retry, no re-login or app update required.
+
+## REQ-BUG-030: Teacher app stuck on splash for new Play Store installs — 2026-12-01
+## (user: "the installed app via playstore is not opening any more why?" → "yes fix it
+## now and check using usb debugging")
+
+Live-diagnosed on the user's own device (Realme RMX5070, ColorOS, Android targetSdk 36)
+via `adb logcat`/`dumpsys gfxinfo` on the real Play Store build (`com.satyamstars.teacher`
+versionCode 13, fresh install same day): process stayed alive and consuming CPU but
+`dumpsys gfxinfo` showed **"Total frames rendered: 0"** indefinitely, with a continuous
+native `ViewRootImpl`/`cancelAndRedraw` predraw-retry loop and zero exceptions anywhere in
+logcat - i.e. `runApp()` in `app_bootstrap.dart` was never reached, so Flutter's first
+frame never fired and Android's native splash/launch background just sat there forever.
+No crash dialog, nothing for a tester to screenshot or report - looks exactly like "won't
+open."
+
+**Root cause:** every step of the pre-`runApp()` startup sequence in `app_bootstrap.dart`
+(`DiagnosticLogger.instance.init()`, `Supabase.initialize()`,
+`AuthService.initSession()`'s two bare `flutter_secure_storage` reads) was an unbounded
+`await` with no timeout and, for the secure-storage reads specifically, no try/catch at
+all - unlike every other defensive check already in that same function
+(REQ-BUG-015's tokenless-session handling, the role-mismatch branch). A single stuck
+platform-channel call (Keystore/EncryptedSharedPreferences is a known culprit on some
+OEM Android builds, especially ColorOS) had no way to ever let the app proceed.
+
+**Fixed:** `mobile-app/lib/app_bootstrap.dart` - `DiagnosticLogger.instance.init()` (3s),
+`Supabase.initialize()` (10s), and `AuthService.initSession()` (5s) each now have a bounded
+timeout + swallowed failure, so a stuck call can delay startup but never block it forever;
+`mobile-app/lib/core/services/auth_service.dart` - the two secure-storage reads are now
+wrapped in try/catch, treating a throw the same as "no stored session" (falls through to
+the login screen) instead of propagating uncaught into `runZonedGuarded`'s log-only
+handler.
+
+**Verified live (Level 4 - real device):** built `app-teacher-debug.apk` with the fix,
+uninstalled the Play Store build on the user's connected device (signature mismatch
+otherwise), installed the debug build, launched it - `dumpsys gfxinfo` now shows real
+frames rendering, the predraw loop is gone (`grep -c cancelAndRedraw` → 0), and a
+screenshot confirms it reaches the real Teacher Sign In screen. `flutter analyze` clean
+on both changed files.
+
+**Not yet done:** this fix is only on the user's test device (debug build, not
+Play-Store-signed) and in the repo - it still needs a version bump + signed release build
++ upload to the Play Console closed-testing track before any real tester gets it. The
+user's device no longer has the Play Store version installed (replaced by the debug
+build for this test) - reinstall from Play Store if they want that back, or keep testing
+with this build. Root cause is reasoned from native Android signals (gfxinfo/logcat), not
+a Dart-level stack trace pinpointing the exact hung platform call - the fix is a general
+bounded-startup safety net covering all three candidate hang points, not a single
+pinpointed line.
+
+## REQ-FEAT-030: Push notifications (Teacher + Student apps) — 2026-11-30
+## (user: "does our teachers and student app push notification with notification sound?" →
+## "yes do needful")
+
+Confirmed via code read (pubspec.yaml, android/, repo-wide grep): zero push infrastructure
+exists today — no `firebase_messaging`, no device-token table, nothing. In-app Notices/Alerts
+are pull-based only (fetched when a screen loads), so nothing arrives while the app is closed,
+with no sound either way. Also found: `admin-panel/.../fees/page.js:707`'s "Send Reminder"
+button already stubs `alert('...FCM integration pending...')`, confirming FCM was always the
+intended mechanism for fee reminders.
+
+Scoped with user via bundled `AskUserQuestion`: push-enable Notices + Student Alerts + Fee
+reminders + Exam reminders, automatic trigger (fee reminders are manual-send by nature — see
+plan), new Firebase project, Android-only, default notification sound; exam-reminder lead time
+resolved same day ("exam reminder will be scheduled through admin web setting") as a new
+`school_profile.exam_reminder_lead_days` Settings field, not hardcoded. Classified **MAJOR**
+per §J12B (new external-service dependency [Firebase], new data model [`device_tokens`], new
+backend architecture [Edge Function + `pg_net` trigger + `pg_cron`]) — full design in
+`planning\REQ-FEAT-030-PUSH-NOTIFICATIONS-PLAN.md`. **Status: PLANNING — no open questions
+left, awaiting "approve plan" to reach DESIGN FIXED, then "code it" to start CODING. No
+code/DB/Firebase changes made yet.**
+
+## Data cleanup: removed 40 pre-existing duplicate batch entries —
+## 2026-11-30 (user: "check for duplicate entry in batched then remove")
+
+Direct Supabase query found genuine same-batch duplicates (the same
+student recorded 2-8 times in the exact same `student_import_phases`
+batch - as opposed to the same student legitimately appearing across
+*different* batches/rounds over time, which this system's own design
+treats as normal: phases are intentionally locked historical snapshots,
+see `studentPhaseService.js`'s own top comment). Confirmed via
+`created_at` timestamps these go back to **2026-10-19**, well before this
+session's work, and confirmed neither of this session's own real test
+saves (enrollment 0213, 0426 earlier today) are among them - this is a
+pre-existing bug, not something introduced here (most likely double-
+submissions from an earlier version of some add/save flow with no
+duplicate guard, the same class of gap this session's "prevent duplicate
+batch entries" fix addresses going forward for one such flow).
+
+**Scope found and removed** (confirmed with the user before deleting,
+given the real scale): 40 extra rows across 23 students, concentrated in
+3 batches (phase_number 6 "Added Batch 1": 35 dupes; phase_number 4: 1;
+phase_number 5: 4). For each (student, batch) duplicate group, kept the
+earliest entry by `created_at` and deleted the rest, then recomputed all
+3 batches' `student_count` directly (same arithmetic
+`recomputeBatchCount()` in `studentPhaseService.js` does) - Added Batch 1
+66→36, phase 4 31→30, phase 5 33→29. Verified zero duplicate groups
+remain afterward, including the `student_id`-only (no `enrollment_no`)
+case.
+
+This was a one-time direct-database cleanup via Supabase MCP, not a code
+change - no files touched, nothing to stage/push for this entry.
+
 ## Government Entry gate: prevent duplicate batch entries — 2026-11-30
 ## (user: "IF ANY STUDENT IS SELECTED FOR ANY BATCH THEN SELECT BATCH
 ## SHOULD SHOW THE BATCH NAME SAVED... ENSURE NO DUPLICATE SHOULD BE

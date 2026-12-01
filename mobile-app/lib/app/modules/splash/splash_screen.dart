@@ -34,9 +34,17 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   void initState() {
     super.initState();
 
-    _logoCtrl    = AnimationController(duration: const Duration(milliseconds: 1100), vsync: this);
-    _textCtrl    = AnimationController(duration: const Duration(milliseconds: 1100), vsync: this);
-    _exitCtrl    = AnimationController(duration: const Duration(milliseconds: 500), vsync: this);
+    // 2026-12-01: shortened from 1100/1100/500/80/900ms (~3.7s total) to
+    // ~2.1s total - users were waiting through the full-length branded intro
+    // on every open, and this run is on top of whatever the Supabase/session
+    // startup in app_bootstrap.dart itself takes (see REQ-BUG-030 in
+    // planning/TODO.md), so trimming the purely-decorative part of the wait
+    // was the lever actually in reach here. Interval() curves on _textCtrl
+    // are fractions (0.0-1.0), so the word-cascade stagger scales down
+    // automatically with the controller's duration - no need to touch them.
+    _logoCtrl    = AnimationController(duration: const Duration(milliseconds: 650), vsync: this);
+    _textCtrl    = AnimationController(duration: const Duration(milliseconds: 650), vsync: this);
+    _exitCtrl    = AnimationController(duration: const Duration(milliseconds: 350), vsync: this);
     _ambientCtrl = AnimationController(duration: const Duration(milliseconds: 2400), vsync: this)
       ..repeat(reverse: true);
 
@@ -76,10 +84,10 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     // Logo bounces in with a little rotational settle
     await _logoCtrl.forward();
     // Wait a beat then cascade text, word by word
-    await Future.delayed(const Duration(milliseconds: 80));
+    await Future.delayed(const Duration(milliseconds: 50));
     await _textCtrl.forward();
     // Hold for user to read, glow/circles keep breathing throughout
-    await Future.delayed(const Duration(milliseconds: 900));
+    await Future.delayed(const Duration(milliseconds: 400));
     // Fade out and navigate
     await _exitCtrl.forward();
     if (mounted) _navigate();

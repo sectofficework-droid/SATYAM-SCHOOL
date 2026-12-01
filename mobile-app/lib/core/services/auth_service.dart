@@ -35,8 +35,32 @@ class AuthService extends GetxService {
   final linkedSiblings = <Map<String, dynamic>>[].obs;
 
   Future<void> initSession() async {
-    final roleStr     = await _storage.read(key: 'user_role');
-    final profileJson = await _storage.read(key: 'user_profile');
+    String? roleStr;
+    String? profileJson;
+    try {
+      roleStr     = await _storage.read(key: 'user_role');
+      profileJson = await _storage.read(key: 'user_profile');
+    } catch (_) {
+      // flutter_secure_storage's Android backend (EncryptedSharedPreferences/
+      // Keystore) is known to throw on some devices/Android versions,
+      // including on a device's very first read - and this runs before
+      // runApp() (see app_bootstrap.dart), inside the same runZonedGuarded
+      // that has no recovery path but to log and stop. An uncaught throw
+      // here meant runApp() never got called at all - the native launch
+      // background stays on screen forever with no crash dialog, which is
+      // indistinguishable from "stuck on splash" to anyone hitting it,
+      // including every brand-new Play Store tester on an affected device.
+      // Treat it exactly like "no stored session" (same as the null check
+      // below) so the user reaches the normal login screen instead of a
+      // silent dead end. Best-effort clear in case the underlying keyset
+      // is actually corrupt, not just this one read - otherwise the same
+      // device would hit this every single launch with no way out.
+      try {
+        await _storage.delete(key: 'user_role');
+        await _storage.delete(key: 'user_profile');
+      } catch (_) {}
+      return;
+    }
     if (roleStr == null || profileJson == null) return;
 
     // Each build is locked to one role (see AppConfig) - but on Windows

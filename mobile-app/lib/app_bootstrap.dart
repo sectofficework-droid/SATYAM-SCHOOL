@@ -32,7 +32,24 @@ Future<void> runSatyamApp({
     WidgetsFlutterBinding.ensureInitialized();
     AppConfig.lockedRole = role;
 
-    await DiagnosticLogger.instance.init();
+    // REQ-BUG (2026-12-01, live-confirmed via adb logcat on a real new-install
+    // device): every step here used to be a bare `await` with no bound on how
+    // long it could take. On at least one real device a platform-channel call
+    // in this sequence never returned (no exception, no log - this is a
+    // release build, so kDebugMode-gated prints never fire either) and
+    // runApp() below was never reached. Android's own ViewRootImpl kept
+    // retrying its pre-draw ("wait for Flutter's first frame") check forever -
+    // confirmed live via `dumpsys gfxinfo`: "Total frames rendered: 0" after
+    // the app had been running and consuming CPU for over a minute. From the
+    // outside that is indistinguishable from "stuck on splash screen" - no
+    // crash dialog, nothing to screenshot or report. Every step that isn't
+    // essential to the Supabase client itself existing now has a bounded
+    // timeout + swallowed failure, same "degrade, don't hang" posture as
+    // AuthService.initSession()'s own try/catch - so a single slow/stuck
+    // platform call can delay startup but can never block it forever.
+    try {
+      await DiagnosticLogger.instance.init().timeout(const Duration(seconds: 3));
+    } catch (_) {}
 
     FlutterError.onError = (FlutterErrorDetails details) {
       DiagnosticLogger.instance.error(
@@ -52,12 +69,23 @@ Future<void> runSatyamApp({
       statusBarIconBrightness: Brightness.light,
     ));
 
-    await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseKey);
+    try {
+      await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseKey)
+          .timeout(const Duration(seconds: 10));
+    } catch (error, stack) {
+      // Supabase not initializing is a real problem (every screen needs its
+      // client) - but reaching runApp() so the user sees *something* (and so
+      // this gets logged/reported instead of a silent forever-hang) is still
+      // strictly better than never drawing a frame at all.
+      DiagnosticLogger.instance.fatal('Supabase.initialize failed or timed out: $error', {'stack': stack.toString()});
+    }
     unawaited(DiagnosticLogger.instance.refreshEnabledFlag());
 
     // Register and initialise AuthService (restores session from secure storage)
     final authService = Get.put(AuthService());
-    await authService.initSession();
+    try {
+      await authService.initSession().timeout(const Duration(seconds: 5));
+    } catch (_) {}
 
     runApp(SatyamSchoolApp(pages: pages));
   }, (Object error, StackTrace stack) {

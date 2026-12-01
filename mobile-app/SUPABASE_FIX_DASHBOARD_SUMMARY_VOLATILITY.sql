@@ -1,0 +1,29 @@
+-- REQ-BUG (2026-12-01) - user: "the dashboard of admin panel is not working why?" ->
+-- clarified: "in ssis app i am saying" -> the Teacher app's Admin Workspace dashboard
+-- tile, not the Next.js admin-panel website (which was confirmed healthy via Vercel:
+-- zero runtime errors, 200 OK on the real production URL).
+--
+-- Live-reproduced on the user's own real account (BK Debiprasad Das, senior_admin) on
+-- the connected test device: AdminWorkspaceHome showed "Could not load dashboard."
+-- every time, including after a fresh re-login. Direct SQL calls to
+-- staff_admin_dashboard_summary always succeeded (even with a fresh throwaway session
+-- for this exact employee id) - the bug only reproduced calling the REST API the real
+-- app actually uses:
+--
+--   POST /rest/v1/rpc/staff_admin_dashboard_summary
+--   -> 405 {"code":"25006","message":"cannot execute UPDATE in a read-only transaction"}
+--
+-- Root cause: this function was declared STABLE, but it calls
+-- verify_mobile_session(...) internally, which does a real UPDATE (the sliding
+-- 7-day session-renewal every session-gated RPC relies on). PostgREST runs
+-- STABLE/IMMUTABLE-marked functions in a read-only transaction, which rejected
+-- that UPDATE outright - 100% reproducible, for every admin, every time, via the
+-- real API. Direct SQL (e.g. Supabase's SQL editor or the MCP connection used to
+-- diagnose this) bypasses that PostgREST-specific read-only wrapper entirely, which
+-- is why it looked perfectly fine from that angle and why this took a REST-level
+-- test to actually catch - comparison: get_student_fees (same verify_mobile_session
+-- pattern) is correctly VOLATILE; this was the one function marked wrong.
+--
+-- This was broken for every admin tapping into Admin Workspace since this feature
+-- shipped - not something introduced today, not related to any other 2026-12-01 fix.
+ALTER FUNCTION public.staff_admin_dashboard_summary(uuid, text) VOLATILE;
