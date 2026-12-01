@@ -88,6 +88,18 @@ class _TeacherDashboardTabState extends State<TeacherDashboardTab>
                     centered: true,
                     onTap: () => Get.toNamed(Routes.teacherStudents),
                   )),
+                  // REQ-BUG (2026-12-01): the Attendance/Student Attendance/
+                  // Daily Tasks tiles were all removed when those pages got
+                  // merged into single Attendance and Tasks modules behind
+                  // the bottom-nav tab - but only Tasks got an Overview tile
+                  // back (as 'Tasks' below). This restores the same single-
+                  // entry-point pattern for Attendance.
+                  _AnimEntry(delay: 140, child: StatCard(
+                    label: 'Attendance', icon: Icons.how_to_reg_rounded,
+                    color: AppColors.green, bgColor: AppColors.greenLight,
+                    centered: true,
+                    onTap: () => Get.toNamed(Routes.teacherAttend),
+                  )),
                   _AnimEntry(delay: 180, child: StatCard(
                     label: 'Homework', icon: Icons.assignment_rounded,
                     color: AppColors.amber, bgColor: AppColors.amberLight,
