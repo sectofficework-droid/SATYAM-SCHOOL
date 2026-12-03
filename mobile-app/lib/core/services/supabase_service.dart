@@ -700,6 +700,38 @@ class SupabaseService {
     });
   }
 
+  // Own-record only server-side (created_by must match employeeId) - see
+  // update_homework/delete_homework in SUPABASE_HOMEWORK_EDIT_DELETE_HISTORY.sql.
+  // Class isn't editable here, matching the Add sheet's locked class+subject pairing.
+  static Future<void> updateHomework({
+    required String homeworkId, required String employeeId, required String sessionToken,
+    required String subject, required String description, required String dueDate,
+  }) async {
+    await client.rpc('update_homework', params: {
+      'p_employee_id': employeeId, 'p_session_token': sessionToken, 'p_homework_id': homeworkId,
+      'p_subject': subject, 'p_description': description, 'p_due_date': dueDate,
+    });
+  }
+
+  static Future<void> deleteHomework(String homeworkId, String employeeId, String sessionToken) async {
+    await client.rpc('delete_homework', params: {
+      'p_employee_id': employeeId, 'p_session_token': sessionToken, 'p_homework_id': homeworkId,
+    });
+  }
+
+  // Activity history (created/updated/deleted, by whom, when) - className
+  // null = "Mine" (every action this teacher personally performed, any
+  // class); className given = "Class Overview" (every action anyone
+  // performed on that class), same split the Homework page's tabs use.
+  static Future<List<Map<String, dynamic>>> fetchHomeworkActivity({
+    required String employeeId, required String sessionToken, String? className,
+  }) async {
+    final res = await client.rpc('fetch_homework_activity', params: {
+      'p_employee_id': employeeId, 'p_session_token': sessionToken, 'p_class_name': className,
+    }) as List;
+    return List<Map<String, dynamic>>.from(res);
+  }
+
   // Exam marks ────────────────────────────────────────────────────────────────
 
   // Returns exams in any of classNames UNION exams created by createdBy, so a
@@ -767,7 +799,7 @@ class SupabaseService {
     });
   }
 
-  // Admin-configurable default full marks for a new Monthly Test (Settings →
+  // Admin-configurable default full marks for a new Class Test (Settings →
   // Exams in the admin panel) - stored on the single-row school_profile
   // table, falls back to 25 if unset/unmigrated.
   static Future<int> fetchMonthlyTestMaxMarks() async {

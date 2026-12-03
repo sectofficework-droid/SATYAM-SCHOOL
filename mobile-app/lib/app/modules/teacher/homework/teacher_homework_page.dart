@@ -39,6 +39,7 @@ class _TeacherHomeworkPageState extends State<TeacherHomeworkPage> {
   DateTime? _filterDate = DateTime.now();
 
   List<Map<String, dynamic>> get _currentList => _scope == 0 ? _mineList : _classList;
+  String? get _employeeId => AuthService.to.profile.value?['id'] as String?;
 
   @override
   void initState() { super.initState(); _load(); }
@@ -298,6 +299,278 @@ class _TeacherHomeworkPageState extends State<TeacherHomeworkPage> {
     ).then((_) => descCtrl.dispose());
   }
 
+  // Class isn't editable here (matches update_homework server-side, which
+  // only ever touches subject/description/due_date) - moving a homework to
+  // a different class is a delete-and-recreate, not an edit.
+  void _showEditSheet(Map<String, dynamic> hw) {
+    final descCtrl = TextEditingController(text: hw['description'] as String? ?? '');
+    DateTime? dueDate = DateTime.tryParse(hw['due_date'] ?? '');
+    final className = hw['class'] as String? ?? '';
+    final subjectOptions = _classSubjectsFromTT[className] ?? const <String>[];
+    String? selectedSubject = hw['subject'] as String?;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: Container(
+            decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Center(child: Container(
+                width: 40, height: 4, margin: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
+              )),
+              Row(children: [
+                Container(
+                  width: 44, height: 44,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [AppColors.navy, AppColors.navy.withValues(alpha: .6)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.edit_rounded, color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Edit Homework', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.text)),
+                  Text('Class $className', style: const TextStyle(fontSize: 12, color: AppColors.textLight)),
+                ])),
+                IconButton(icon: const Icon(Icons.close_rounded, color: AppColors.textHint), onPressed: () => Navigator.pop(ctx)),
+              ]),
+              const SizedBox(height: 20),
+              DropdownButtonFormField<String>(
+                initialValue: selectedSubject,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Subject', prefixIcon: Icon(Icons.book_outlined, color: AppColors.navy, size: 20)),
+                items: (subjectOptions.isNotEmpty ? subjectOptions : schoolSubjects)
+                    .map((s) => DropdownMenuItem(value: s, child: Text(s, overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => setS(() => selectedSubject = v),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: descCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Description / Task', prefixIcon: Padding(
+                  padding: EdgeInsets.only(bottom: 40),
+                  child: Icon(Icons.edit_outlined, color: AppColors.navy, size: 20),
+                )),
+              ),
+              const SizedBox(height: 14),
+              GestureDetector(
+                onTap: () async {
+                  final d = await showDatePicker(
+                    context: ctx,
+                    initialDate: dueDate ?? DateTime.now().add(const Duration(days: 1)),
+                    firstDate: DateTime.now().subtract(const Duration(days: 365)),
+                    lastDate: DateTime.now().add(const Duration(days: 365)),
+                  );
+                  if (d != null) setS(() => dueDate = d);
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.navy, width: 2),
+                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.card,
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.calendar_month_rounded, size: 20, color: AppColors.navy),
+                    const SizedBox(width: 10),
+                    Text(
+                      dueDate == null ? 'Select Due Date' : DateFormat('EEEE, d MMM yyyy').format(dueDate!),
+                      style: const TextStyle(color: AppColors.text, fontWeight: FontWeight.w600),
+                    ),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 20),
+              GestureDetector(
+                onTap: () async {
+                  if (descCtrl.text.trim().isEmpty || dueDate == null || selectedSubject == null) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                      content: Text('Please select a subject and fill description and due date'),
+                      behavior: SnackBarBehavior.floating,
+                    ));
+                    return;
+                  }
+                  final employeeId   = _employeeId;
+                  final sessionToken = AuthService.to.sessionToken;
+                  if (employeeId == null || sessionToken == null) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                      content: Text('Session error - please sign in again.'), behavior: SnackBarBehavior.floating));
+                    return;
+                  }
+                  try {
+                    await SupabaseService.updateHomework(
+                      homeworkId: hw['id'] as String, employeeId: employeeId, sessionToken: sessionToken,
+                      subject: selectedSubject!, description: descCtrl.text.trim(),
+                      dueDate: DateFormat('yyyy-MM-dd').format(dueDate!),
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    _load();
+                  } catch (e) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                        content: Text('Failed to update homework. Please try again.'), behavior: SnackBarBehavior.floating));
+                    }
+                  }
+                },
+                child: Container(
+                  height: 52,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.navyGradient,
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: .35), blurRadius: 16, offset: const Offset(0, 6))],
+                  ),
+                  child: const Center(child: Text('Save Changes', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700, fontFamily: 'Poppins'))),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    ).then((_) => descCtrl.dispose());
+  }
+
+  void _confirmDeleteHomework(Map<String, dynamic> hw) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Delete Homework', style: TextStyle(fontWeight: FontWeight.w700)),
+        content: Text('Delete "${hw['description'] ?? ''}"? This cannot be undone, but it stays in History.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final employeeId   = _employeeId;
+              final sessionToken = AuthService.to.sessionToken;
+              if (employeeId == null || sessionToken == null) return;
+              try {
+                await SupabaseService.deleteHomework(hw['id'] as String, employeeId, sessionToken);
+                _load();
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Failed to delete homework. Please try again.'), behavior: SnackBarBehavior.floating));
+                }
+              }
+            },
+            child: const Text('Delete', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // History: "Mine" scope shows every action this teacher personally
+  // performed (any class); "Class Overview" shows every action anyone
+  // performed on their own class - same split as the page's own tabs.
+  Future<void> _showHistorySheet() async {
+    final employeeId   = _employeeId;
+    final sessionToken = AuthService.to.sessionToken;
+    if (employeeId == null || sessionToken == null) return;
+    final ownClass = AuthService.to.profile.value?['class_name'] as String?;
+    final scopeLabel = _scope == 1 && (ownClass?.isNotEmpty ?? false) ? 'Class $ownClass' : 'Mine';
+
+    List<Map<String, dynamic>>? activity;
+    String? error;
+    try {
+      activity = await SupabaseService.fetchHomeworkActivity(
+        employeeId: employeeId, sessionToken: sessionToken,
+        className: _scope == 1 ? ownClass : null,
+      );
+    } catch (e) {
+      error = 'Failed to load history.';
+    }
+    if (!mounted) return;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => DraggableScrollableSheet(
+        initialChildSize: 0.75,
+        maxChildSize: 0.92,
+        minChildSize: 0.4,
+        expand: false,
+        builder: (_, scrollCtrl) => Container(
+          decoration: const BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+          child: Column(children: [
+            const SizedBox(height: 12),
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(children: [
+                const Icon(Icons.history_rounded, color: AppColors.navy, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Homework History · $scopeLabel',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text))),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: error != null
+                ? Center(child: Text(error, style: const TextStyle(color: AppColors.textLight)))
+                : (activity == null || activity.isEmpty)
+                  ? const Center(child: Text('No activity yet.', style: TextStyle(color: AppColors.textLight)))
+                  : ListView.separated(
+                      controller: scrollCtrl,
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                      itemCount: activity.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) => _historyRow(activity![i]),
+                    ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _historyRow(Map<String, dynamic> entry) {
+    final action = entry['action'] as String? ?? '';
+    final (label, color, icon) = switch (action) {
+      'created' => ('Added',   AppColors.green, Icons.add_circle_outline_rounded),
+      'updated' => ('Updated', AppColors.amber, Icons.edit_outlined),
+      'deleted' => ('Deleted', AppColors.red,   Icons.delete_outline_rounded),
+      _         => (action,    AppColors.textLight, Icons.circle_outlined),
+    };
+    final when = DateTime.tryParse(entry['performed_at']?.toString() ?? '');
+    final by   = entry['performed_by_name'] as String? ?? 'Unknown';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 32, height: 32,
+          decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(8)),
+          child: Icon(icon, color: color, size: 16),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
+            const SizedBox(width: 6),
+            Expanded(child: Text(entry['description'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.text))),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+            'by $by · ${when == null ? '' : DateFormat('d MMM yyyy, h:mm a').format(when.toLocal())}',
+            style: const TextStyle(fontSize: 11, color: AppColors.textLight),
+          ),
+        ])),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final shownList = _shownList;
@@ -405,6 +678,15 @@ class _TeacherHomeworkPageState extends State<TeacherHomeworkPage> {
                             ),
                           ]),
                         ])),
+                        if (hw['created_by'] == _employeeId)
+                          PopupMenuButton<String>(
+                            icon: const Icon(Icons.more_vert_rounded, color: AppColors.textHint, size: 20),
+                            onSelected: (v) => v == 'edit' ? _showEditSheet(hw) : _confirmDeleteHomework(hw),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'edit',   child: Row(children: [Icon(Icons.edit_outlined, size: 18, color: AppColors.navy), SizedBox(width: 10), Text('Edit')])),
+                              PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.red), SizedBox(width: 10), Text('Delete')])),
+                            ],
+                          ),
                       ]),
                     ),
                   ),
@@ -535,6 +817,15 @@ class _TeacherHomeworkPageState extends State<TeacherHomeworkPage> {
           ),
         ),
       ],
+      const SizedBox(width: 8),
+      GestureDetector(
+        onTap: _showHistorySheet,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: AppColors.navy.withValues(alpha: .08), borderRadius: BorderRadius.circular(10)),
+          child: const Icon(Icons.history_rounded, size: 16, color: AppColors.navy),
+        ),
+      ),
     ]),
   );
 
