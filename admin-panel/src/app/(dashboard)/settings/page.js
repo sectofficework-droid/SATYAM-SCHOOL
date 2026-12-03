@@ -1098,7 +1098,7 @@ function ClassSectionsTab() {
 
   const [renumbering, setRenumbering] = useState(false);
   async function handleRenumberAllRollNos() {
-    if (!window.confirm("Renumber every section in every class to Roll 1, 2, 3... (keeping each section's current order)? This updates all students at once.")) return;
+    if (!window.confirm("Renumber every section in every class to Roll 1, 2, 3... in alphabetical order (A-Z by name), same as an attendance register? This updates all students at once.")) return;
     setRenumbering(true);
     try {
       const count = await renumberAllRollNos();
@@ -1192,7 +1192,7 @@ function ClassSectionsTab() {
             <button
               onClick={handleRenumberAllRollNos}
               disabled={renumbering}
-              title="Renumber every class's roll numbers to 1, 2, 3... with no gaps, keeping each section's current order"
+              title="Renumber every class's roll numbers to 1, 2, 3... with no gaps, in alphabetical order (A-Z by name), same as an attendance register"
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-gray-300 text-gray-500 text-xs font-semibold hover:border-school-navy hover:text-school-navy transition-colors disabled:opacity-50">
               <Hash className="w-3.5 h-3.5"/> {renumbering ? "Renumbering…" : "Renumber All Roll Nos"}
             </button>

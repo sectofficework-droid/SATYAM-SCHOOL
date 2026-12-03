@@ -407,32 +407,53 @@ export async function removeSupportingTeacher(sectionId, employeeId) {
 }
 
 // Resequences every student in ONE section to Roll 1, 2, 3... with no gaps
-// or duplicates, keeping their existing relative order (current roll_no
-// ascending, nulls last). Rows are updated one at a time in that same
-// ascending order - each new value is always <= its own old value, so it
-// never collides with an untouched row still holding its original number
-// (no temporary negative-number juggling needed to satisfy the
-// (academic_year_id, class_id, section_id, roll_no) UNIQUE constraint).
+// or duplicates, in alphabetical-by-name order - the same order a class's
+// attendance register is called in, not whatever the existing roll_no
+// values happen to be (renumbering exists precisely because those can be
+// wrong/out of order).
+//
+// Two-phase update: every row is first staged to a negative placeholder
+// (-1, -2, ... - can't collide with any real roll_no or with each other),
+// then given its real 1..N value in alphabetical order. A direct one-pass
+// update isn't safe here the way the old same-order resequence was - target
+// rank has no relationship to a row's current roll_no, so assigning ranks
+// directly could easily collide with another untouched row still holding
+// that exact number, tripping the (academic_year_id, class_id, section_id,
+// roll_no) UNIQUE constraint.
 async function renumberOneSection(sectionId, yearId) {
   const { data: rows, error } = await supabase
     .from("student_enrollments")
-    .select("id, roll_no")
+    .select("id, roll_no, students(first_name, last_name)")
     .eq("section_id", sectionId)
-    .eq("academic_year_id", yearId)
-    .order("roll_no", { ascending: true, nullsFirst: false })
-    .order("id", { ascending: true });
+    .eq("academic_year_id", yearId);
   if (error) throw error;
   if (!rows || rows.length === 0) return 0;
 
-  for (let i = 0; i < rows.length; i++) {
-    if (rows[i].roll_no === i + 1) continue; // already correct, skip the write
-    const { error: updErr } = await supabase
+  const sorted = [...rows].sort((a, b) => {
+    const an = `${a.students?.first_name || ""} ${a.students?.last_name || ""}`.trim().toLowerCase();
+    const bn = `${b.students?.first_name || ""} ${b.students?.last_name || ""}`.trim().toLowerCase();
+    return an.localeCompare(bn);
+  });
+
+  for (let i = 0; i < sorted.length; i++) {
+    const { error: stageErr } = await supabase
+      .from("student_enrollments")
+      .update({ roll_no: -(i + 1) })
+      .eq("id", sorted[i].id);
+    if (stageErr) throw stageErr;
+  }
+  for (let i = 0; i < sorted.length; i++) {
+    // No skip-if-already-correct check here (unlike a same-order resequence)
+    // - phase 1 above already moved every row to a negative placeholder, so
+    // every row needs this second write regardless of what its roll_no was
+    // before this function ran.
+    const { error: finalErr } = await supabase
       .from("student_enrollments")
       .update({ roll_no: i + 1 })
-      .eq("id", rows[i].id);
-    if (updErr) throw updErr;
+      .eq("id", sorted[i].id);
+    if (finalErr) throw finalErr;
   }
-  return rows.length;
+  return sorted.length;
 }
 
 // Same as renumberOneSection, but for every section of every class in one
