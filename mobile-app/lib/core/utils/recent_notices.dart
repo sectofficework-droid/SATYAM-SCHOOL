@@ -75,7 +75,7 @@ Map<String, dynamic> taskAsNoticeItem(Map<String, dynamic> assignment) {
   };
 }
 
-// Monthly Test rows (exams table) due within `days` of today, adapted into
+// Class Test rows (exams table) due within `days` of today, adapted into
 // notice-shaped items for the same bell/popup Notices/Tasks/Alerts already
 // share. posted_date is stamped to "now" at call time rather than a stored
 // value, so recentNotices()'s existing 24h-recency filter naturally
@@ -95,7 +95,7 @@ List<Map<String, dynamic>> monthlyTestReminders(List<Map<String, dynamic>> exams
     final d = DateTime.parse(e['date'] as String);
     return {
       'id': 'monthlytest-${e['id']}',
-      'title': 'Upcoming Monthly Test: ${e['name'] ?? ''}',
+      'title': 'Upcoming Class Test: ${e['name'] ?? ''}',
       'content': '${e['subject'] ?? ''} · Class ${e['class'] ?? ''} · ${DateFormat('d MMM').format(d)}',
       'type': 'Exam',
       'posted_date': nowIso,
@@ -148,6 +148,13 @@ Map<String, dynamic> alertAsNoticeItem(Map<String, dynamic> alert) {
   };
 }
 
+bool isBirthdayToday(String? dob) {
+  final d = dob == null ? null : DateTime.tryParse(dob);
+  if (d == null) return false;
+  final today = DateTime.now();
+  return d.month == today.month && d.day == today.day;
+}
+
 // Automatic "Happy Birthday" notice for the logged-in user, computed purely
 // from their own cached profile (dob) - no fetch, no admin action, no
 // server-side scheduling. posted_date is stamped to "now" at call time
@@ -155,10 +162,8 @@ Map<String, dynamic> alertAsNoticeItem(Map<String, dynamic> alert) {
 // shows it every time they open the app on their birthday and never again
 // once the day passes - same idiom as the exam-date reminders above.
 Map<String, dynamic>? birthdayNoticeItem(String? dob) {
-  final d = dob == null ? null : DateTime.tryParse(dob);
-  if (d == null) return null;
+  if (!isBirthdayToday(dob)) return null;
   final today = DateTime.now();
-  if (d.month != today.month || d.day != today.day) return null;
   final nowIso = today.toIso8601String();
   return {
     'id': 'birthday-${today.year}-${today.month}-${today.day}',

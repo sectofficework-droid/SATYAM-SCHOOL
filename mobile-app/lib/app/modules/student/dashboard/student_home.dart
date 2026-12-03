@@ -9,6 +9,7 @@ import '../../../../core/utils/app_update.dart';
 import '../../../../common/widgets/notification_bell.dart';
 import '../../../../common/widgets/recent_notices_sheet.dart';
 import '../../../../common/widgets/birthday_celebration_overlay.dart';
+import '../../../../common/widgets/birthday_top_banner.dart';
 import '../../../../common/widgets/stat_card.dart';
 import '../../../../common/widgets/responsive_module_grid.dart';
 import '../../../../common/widgets/todays_birthdays_card.dart';
@@ -39,6 +40,7 @@ class _StudentHomeState extends State<StudentHome> {
 
   static const _noticesTabIndex = 4;
   String? _userKey; // 'student_<studentId>', used for once-a-day popup + swipe dismissals
+  bool _birthdayBannerDismissed = false; // session-only - reappears next app open while it's still today
 
   @override
   void initState() {
@@ -67,7 +69,7 @@ class _StudentHomeState extends State<StudentHome> {
       audiences: const ['Everyone', 'All Students', 'Parents'],
     );
 
-    // Upcoming Monthly Test / Main Exam reminders for this student's class,
+    // Upcoming Class Test / Main Exam reminders for this student's class,
     // merged into the same feed as Notices - see monthlyTestReminders /
     // officialExamReminders for why these need no server-side scheduling.
     final classExams = className.isNotEmpty
@@ -137,15 +139,24 @@ class _StudentHomeState extends State<StudentHome> {
     final firstName = profile['first_name'] as String? ?? '';
     final photoKey  = profile['photo_url'] as String?;
     final className = profile['class_name'] as String? ?? '';
+    final showBirthdayBanner = !_birthdayBannerDismissed && isBirthdayToday(profile['dob'] as String?);
 
     return Scaffold(
       extendBody: true,
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(64),
+        preferredSize: Size.fromHeight(64 + (showBirthdayBanner ? birthdayTopBannerHeight : 0)),
         child: Container(
           decoration: const BoxDecoration(gradient: AppColors.navyGradient),
-          child: SafeArea(
-            child: Padding(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (showBirthdayBanner)
+              BirthdayTopBanner(
+                name: firstName.isEmpty ? 'Student' : firstName,
+                onClose: () => setState(() => _birthdayBannerDismissed = true),
+              ),
+            SafeArea(
+              bottom: false,
+              top: !showBirthdayBanner,
+              child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -189,8 +200,9 @@ class _StudentHomeState extends State<StudentHome> {
                   },
                 ),
               ]),
+              ),
             ),
-          ),
+          ]),
         ),
       ),
       body: _pages[_tab],

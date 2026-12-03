@@ -51,6 +51,10 @@ class _TeacherDashboardTabState extends State<TeacherDashboardTab>
     final className   = profile['class_name'] as String? ?? '';
     final sectionName = profile['section_name'] as String? ?? '';
     final classLabel  = className.isEmpty ? 'No class assigned' : (sectionName.isEmpty ? className : '$className - $sectionName');
+    // Same join format TodaysBirthdaysCard uses for its own subtitle text,
+    // so a plain string match is enough to tell "this is my class" apart
+    // from every other student/staff birthday it also shows.
+    final ownClassLabel = sectionName.isEmpty ? (className.isEmpty ? null : className) : '$className-$sectionName';
 
     return RefreshIndicator(
       color: AppColors.navy,
@@ -70,7 +74,7 @@ class _TeacherDashboardTabState extends State<TeacherDashboardTab>
 
             const SizedBox(height: 20),
 
-            const TodaysBirthdaysCard(),
+            TodaysBirthdaysCard(ownClassLabel: ownClassLabel),
 
             // Modules header
             const _AnimEntry(delay: 80, child: Text('Overview',

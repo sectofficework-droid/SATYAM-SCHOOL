@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/supabase_service.dart';
+import 'birthday_wish_card.dart';
 import 's3_image.dart';
 
 // Compact "today only" birthdays card for the Home dashboard - students and
@@ -11,7 +12,12 @@ import 's3_image.dart';
 // today" placeholder instead, so the module has a permanent, predictable
 // spot on the dashboard rather than disappearing on most days.
 class TodaysBirthdaysCard extends StatefulWidget {
-  const TodaysBirthdaysCard({super.key});
+  // Class-section label (e.g. "5-A") of the viewing teacher's own class -
+  // when set, students matching it get a tap-to-share wish-image action;
+  // everyone else's circle stays view-only. Left null on the student
+  // dashboard, where nobody should be able to trigger a share.
+  final String? ownClassLabel;
+  const TodaysBirthdaysCard({super.key, this.ownClassLabel});
   @override
   State<TodaysBirthdaysCard> createState() => _TodaysBirthdaysCardState();
 }
@@ -60,17 +66,22 @@ class _TodaysBirthdaysCardState extends State<TodaysBirthdaysCard> {
       );
     }
     final people = [
-      ..._students.map((s) => (
-        name: '${s['first_name'] ?? ''} ${s['last_name'] ?? ''}'.trim(),
-        subtitle: [s['class_name'], s['section_name']].where((v) => (v ?? '').toString().isNotEmpty).join('-'),
-        photoKey: s['photo_url'] as String?,
-        isStaff: false,
-      )),
+      ..._students.map((s) {
+        final subtitle = [s['class_name'], s['section_name']].where((v) => (v ?? '').toString().isNotEmpty).join('-');
+        return (
+          name: '${s['first_name'] ?? ''} ${s['last_name'] ?? ''}'.trim(),
+          subtitle: subtitle,
+          photoKey: s['photo_url'] as String?,
+          isStaff: false,
+          wishable: widget.ownClassLabel != null && subtitle == widget.ownClassLabel,
+        );
+      }),
       ..._staff.map((s) => (
         name: (s['name'] ?? '—').toString(),
         subtitle: (s['designation'] ?? 'Staff').toString(),
         photoKey: s['photo_url'] as String?,
         isStaff: true,
+        wishable: false,
       )),
     ];
 
@@ -115,9 +126,9 @@ class _TodaysBirthdaysCardState extends State<TodaysBirthdaysCard> {
     );
   }
 
-  Widget _personChip(({String name, String subtitle, String? photoKey, bool isStaff}) p) {
+  Widget _personChip(({String name, String subtitle, String? photoKey, bool isStaff, bool wishable}) p) {
     final accent = p.isStaff ? AppColors.navy : AppColors.pink;
-    return SizedBox(
+    final chip = SizedBox(
       width: 64,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Stack(clipBehavior: Clip.none, children: [
@@ -133,7 +144,10 @@ class _TodaysBirthdaysCardState extends State<TodaysBirthdaysCard> {
               ),
             )),
           ),
-          const Positioned(right: -2, bottom: -2, child: Text('🎉', style: TextStyle(fontSize: 16))),
+          if (p.wishable)
+            const Positioned(right: -2, bottom: -2, child: _WishBadge())
+          else
+            const Positioned(right: -2, bottom: -2, child: Text('🎉', style: TextStyle(fontSize: 16))),
         ]),
         const SizedBox(height: 4),
         Text(p.name.isEmpty ? '—' : p.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
@@ -142,5 +156,28 @@ class _TodaysBirthdaysCardState extends State<TodaysBirthdaysCard> {
           style: const TextStyle(fontSize: 9.5, color: AppColors.textLight)),
       ]),
     );
+
+    if (!p.wishable) return chip;
+    return GestureDetector(
+      onTap: () => showBirthdayWishShareSheet(context, name: p.name, photoKey: p.photoKey, subtitle: p.subtitle),
+      child: chip,
+    );
   }
+}
+
+// Marks a birthday circle as tappable to generate and share a wish image -
+// green so it reads as "message/share" at a glance, without using WhatsApp's
+// own logo/trademark.
+class _WishBadge extends StatelessWidget {
+  const _WishBadge();
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 20, height: 20,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: AppColors.green,
+      border: Border.all(color: Colors.white, width: 1.5),
+    ),
+    child: const Icon(Icons.share_rounded, color: Colors.white, size: 11),
+  );
 }
