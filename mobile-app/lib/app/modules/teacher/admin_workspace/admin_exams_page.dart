@@ -6,8 +6,8 @@ import '../../../../core/services/staff_admin_service.dart';
 import '../../../../common/widgets/admin_workspace_common.dart';
 
 // Mobile port of the web admin panel's Settings -> Exams tab (ExamsTab.js) -
-// Official Exams CRUD + per-class/subject max marks, and read-only Monthly
-// Test visibility (teachers still create Monthly Tests from the app; admin
+// Official Exams CRUD + per-class/subject max marks, and read-only Class
+// Test visibility (teachers still create Class Tests from the app; admin
 // here only sets the default full marks and can see what's scheduled).
 // Senior Admin/Management only.
 class AdminExamsPage extends StatefulWidget {
@@ -30,7 +30,7 @@ class _AdminExamsPageState extends State<AdminExamsPage> with SingleTickerProvid
       body: Column(children: [
         Material(color: AppColors.card, child: TabBar(
           controller: _tabs, labelColor: AppColors.navy, unselectedLabelColor: AppColors.textLight, indicatorColor: AppColors.navy,
-          tabs: const [Tab(text: 'Official Exams'), Tab(text: 'Monthly Tests')],
+          tabs: const [Tab(text: 'Official Exams'), Tab(text: 'Class Tests')],
         )),
         Expanded(child: TabBarView(controller: _tabs, children: [
           _OfficialExamsTab(employeeId: _employeeId),
@@ -349,7 +349,7 @@ class _ExamSubjectConfigState extends State<_ExamSubjectConfig> {
   }
 }
 
-// ── Monthly Tests ────────────────────────────────────────────────────────────
+// ── Class Tests ────────────────────────────────────────────────────────────
 class _MonthlyTestsTab extends StatefulWidget {
   final String employeeId;
   const _MonthlyTestsTab({required this.employeeId});
@@ -415,7 +415,7 @@ class _MonthlyTestsTabState extends State<_MonthlyTestsTab> {
     return RefreshIndicator(color: AppColors.navy, onRefresh: () async { await _loadMaxMarks(); await _loadTests(); },
       child: ListView(padding: const EdgeInsets.all(16), children: [
         AdminCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Monthly Test — Default Full Marks', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          const Text('Class Test — Default Full Marks', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
           const SizedBox(height: 4),
           const Text('The teacher still picks class, subject and date — this only sets the marks cap.', style: TextStyle(fontSize: 11, color: AppColors.textLight)),
           const SizedBox(height: 10),
@@ -431,7 +431,7 @@ class _MonthlyTestsTabState extends State<_MonthlyTestsTab> {
         const Text('Scheduled Tests', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
         const SizedBox(height: 8),
         if (_testsLoading) const AdminLoading()
-        else if (_tests.isEmpty) const AdminEmptyState(icon: Icons.quiz_outlined, title: 'No monthly tests yet', subtitle: 'Tests teachers schedule from the app will appear here.')
+        else if (_tests.isEmpty) const AdminEmptyState(icon: Icons.quiz_outlined, title: 'No class tests yet', subtitle: 'Tests teachers schedule from the app will appear here.')
         else ..._tests.map((t) {
           final isOpen = _expandedId == t['o_id'];
           final marks = _marksByExam[t['o_id']] ?? [];

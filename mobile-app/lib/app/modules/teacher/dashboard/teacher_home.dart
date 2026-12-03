@@ -88,7 +88,7 @@ class _TeacherHomeState extends State<TeacherHome> with SingleTickerProviderStat
       final taskAssignments = await SupabaseService.fetchTeacherTasks(employeeId, sessionToken);
       final alerts = await SupabaseService.fetchTeacherAlerts(employeeId, sessionToken);
 
-      // Same exam sets the Monthly Test tab itself shows for this teacher -
+      // Same exam sets the Class Test tab itself shows for this teacher -
       // mine plus (if a class teacher) whatever's been set for their own
       // class, de-duplicated since a teacher can appear in both.
       final mineExams = await SupabaseService.fetchExams(employeeId: employeeId, sessionToken: sessionToken, createdBy: employeeId);

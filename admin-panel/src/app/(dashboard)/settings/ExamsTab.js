@@ -140,12 +140,14 @@ function ExamMarksEntered({ examId, className }) {
   );
 }
 
-// Monthly Test's default full marks - a single admin-wide setting (not
-// per-class/subject like Official Exams below), since a Monthly Test is a
+// Class Test's default full marks - a single admin-wide setting (not
+// per-class/subject like Official Exams below), since a Class Test is a
 // freeform test a subject teacher creates for their own class; date and
 // subject stay teacher-chosen, this only controls the marks cap the app
 // applies when a new one is created. Auto-saves on blur, same pattern as
-// ExamSubjectConfig's per-subject fields.
+// ExamSubjectConfig's per-subject fields. (Still named MonthlyTestSettings/
+// getMonthlyTestMaxMarks internally and monthly_test_max_marks in the DB -
+// only the user-facing "Monthly Test" label changed to "Class Test".)
 function MonthlyTestSettings() {
   const [maxMarks, setMaxMarks] = useState(25);
   const [loading, setLoading] = useState(true);
@@ -169,9 +171,9 @@ function MonthlyTestSettings() {
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-gray-100">
-        <h3 className="text-sm font-bold text-gray-700">Monthly Test</h3>
+        <h3 className="text-sm font-bold text-gray-700">Class Test</h3>
         <p className="text-xs text-gray-400 mt-0.5">
-          Default full marks for a Monthly Test created by a subject teacher in the app.
+          Default full marks for a Class Test created by a subject teacher in the app.
           The teacher still picks the class, subject, and date - this only sets the marks cap.
         </p>
       </div>
@@ -258,14 +260,20 @@ function ExamReminderSettings() {
   );
 }
 
-// Read-only visibility into Monthly Tests - teachers create these from the
+// Read-only visibility into Class Tests - teachers create these from the
 // app (name, class, subject, date, marks) with no admin involvement, so
 // this is the only place management can see what's been scheduled and
 // what's been marked, matching the visibility "Official Exams" already has.
+// Class / Subject / Teacher filters narrow this list down three ways at
+// once (combinable, not three separate views) - options are derived from
+// whatever tests actually exist rather than the full school subject/
+// teacher lists, so there's never an empty option to pick.
 function MonthlyTestsList({ classesWithSections }) {
   const [tests, setTests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [classFilter, setClassFilter] = useState("All");
+  const [subjectFilter, setSubjectFilter] = useState("All");
+  const [teacherFilter, setTeacherFilter] = useState("All");
   const [expanded, setExpanded] = useState(null);
   const [marksByExam, setMarksByExam] = useState({});
   const [marksLoading, setMarksLoading] = useState(false);
@@ -274,9 +282,22 @@ function MonthlyTestsList({ classesWithSections }) {
     getMonthlyTests().then(setTests).finally(() => setLoading(false));
   }, []);
 
+  const subjectOptions = useMemo(
+    () => [...new Set(tests.map(t => t.subject).filter(Boolean))].sort(),
+    [tests]
+  );
+  const teacherOptions = useMemo(
+    () => [...new Set(tests.map(t => t.teacherName).filter(n => n && n !== "—"))].sort(),
+    [tests]
+  );
+
   const filtered = useMemo(
-    () => classFilter === "All" ? tests : tests.filter(t => t.class === classFilter),
-    [tests, classFilter]
+    () => tests.filter(t =>
+      (classFilter === "All" || t.class === classFilter) &&
+      (subjectFilter === "All" || t.subject === subjectFilter) &&
+      (teacherFilter === "All" || t.teacherName === teacherFilter)
+    ),
+    [tests, classFilter, subjectFilter, teacherFilter]
   );
 
   async function toggleExpand(examId) {
@@ -294,23 +315,33 @@ function MonthlyTestsList({ classesWithSections }) {
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h3 className="text-sm font-bold text-gray-700">Monthly Tests</h3>
+          <h3 className="text-sm font-bold text-gray-700">Class Tests</h3>
           <p className="text-xs text-gray-400 mt-0.5">
             Tests subject teachers have scheduled from the app, with the date they picked and who created them.
             Expand a row to see the marks entered so far.
           </p>
         </div>
-        <select className={sel + " max-w-[160px]"} value={classFilter} onChange={e => setClassFilter(e.target.value)}>
-          <option value="All">All Classes</option>
-          {classesWithSections.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
-        </select>
+        <div className="flex items-center gap-2 flex-wrap">
+          <select className={sel + " max-w-[160px]"} value={classFilter} onChange={e => setClassFilter(e.target.value)}>
+            <option value="All">All Classes</option>
+            {classesWithSections.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+          </select>
+          <select className={sel + " max-w-[160px]"} value={subjectFilter} onChange={e => setSubjectFilter(e.target.value)}>
+            <option value="All">All Subjects</option>
+            {subjectOptions.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <select className={sel + " max-w-[160px]"} value={teacherFilter} onChange={e => setTeacherFilter(e.target.value)}>
+            <option value="All">All Teachers</option>
+            {teacherOptions.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
       </div>
 
       {loading ? (
         <p className="px-5 py-6 text-sm text-gray-400 text-center">Loading…</p>
       ) : filtered.length === 0 ? (
         <p className="px-5 py-6 text-sm text-gray-400 text-center">
-          {classFilter === "All" ? "No monthly tests created yet." : `No monthly tests for ${classFilter} yet.`}
+          {tests.length === 0 ? "No class tests created yet." : "No class tests match these filters."}
         </p>
       ) : (
         <div className="divide-y divide-gray-100">

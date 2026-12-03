@@ -22,7 +22,7 @@ class TeacherMarksPage extends StatefulWidget {
 // this page is always embedded there, so its own back arrow (which already
 // steps out of _selExam correctly) never runs; only the parent's PopScope
 // does, and it previously only ever checked the Main Exams tab's state,
-// never this one - the system back gesture on the Monthly Test tab, mid
+// never this one - the system back gesture on the Class Test tab, mid
 // marks-entry, popped straight past this page to wherever it was opened
 // from instead of back to the exam list.
 class TeacherMarksPageState extends State<TeacherMarksPage> {
@@ -87,7 +87,7 @@ class TeacherMarksPageState extends State<TeacherMarksPage> {
 
   // Class -> subjects this teacher actually teaches there, from the real
   // Timetable (see SupabaseService.fetchTeacherSubjectsByClass) - drives the
-  // Create Monthly Test sheet's Subject dropdown so it only offers what this
+  // Create Class Test sheet's Subject dropdown so it only offers what this
   // teacher is actually scheduled to teach, not the whole school subject list.
   Map<String, List<String>> _classSubjectsFromTT = {};
 
@@ -276,15 +276,15 @@ class TeacherMarksPageState extends State<TeacherMarksPage> {
                     ),
                     const SizedBox(width: 12),
                     const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Create Monthly Test', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.text)),
-                      Text('Set up a new monthly test for your class', style: TextStyle(fontSize: 12, color: AppColors.textLight)),
+                      Text('Create Class Test', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.text)),
+                      Text('Set up a new class test for your class', style: TextStyle(fontSize: 12, color: AppColors.textLight)),
                     ])),
                     IconButton(icon: const Icon(Icons.close_rounded, color: AppColors.textHint), onPressed: () => Navigator.pop(ctx)),
                   ]),
                   const SizedBox(height: 20),
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Test Name (e.g. Monthly Test - August)', prefixIcon: Icon(Icons.edit_outlined, color: AppColors.navy, size: 20)),
+                    decoration: const InputDecoration(labelText: 'Test Name (e.g. Class Test - August)', prefixIcon: Icon(Icons.edit_outlined, color: AppColors.navy, size: 20)),
                   ),
                   const SizedBox(height: 14),
                   TextField(
@@ -388,7 +388,7 @@ class TeacherMarksPageState extends State<TeacherMarksPage> {
                       child: const Center(child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(Icons.add_circle_outline_rounded, color: Colors.white, size: 20),
                         SizedBox(width: 8),
-                        Text('Add Monthly Test', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700, fontFamily: 'Poppins')),
+                        Text('Add Class Test', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700, fontFamily: 'Poppins')),
                       ])),
                     ),
                   ),
@@ -508,7 +508,7 @@ class TeacherMarksPageState extends State<TeacherMarksPage> {
             onPressed: _showCreateExamSheet,
             backgroundColor: AppColors.navy,
             icon: const Icon(Icons.add, color: Colors.white),
-            label: const Text('Add Monthly Test', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            label: const Text('Add Class Test', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
           )
         : null;
 
@@ -527,7 +527,7 @@ class TeacherMarksPageState extends State<TeacherMarksPage> {
     return Scaffold(
       appBar: AppBar(
         flexibleSpace: Container(decoration: const BoxDecoration(gradient: AppColors.navyGradient)),
-        title: Text(_selExam == null ? 'Monthly Test' : _selExam!['name'] ?? 'Enter Marks'),
+        title: Text(_selExam == null ? 'Class Test' : _selExam!['name'] ?? 'Enter Marks'),
         leading: _selExam != null
             ? IconButton(icon: const Icon(Icons.arrow_back_ios_rounded), onPressed: () { _clearMarkControllers(); setState(() => _selExam = null); })
             : null,
@@ -634,12 +634,12 @@ class TeacherMarksPageState extends State<TeacherMarksPage> {
     final list = exams.isEmpty
       ? _emptyState(
           icon: Icons.grading_rounded,
-          title: 'No Monthly Tests Found',
+          title: 'No Class Tests Found',
           subtitle: _filterMonth != null
-            ? 'No monthly tests in this month - try another month or clear the filter.'
+            ? 'No class tests in this month - try another month or clear the filter.'
             : _scope == 0
-              ? 'Tap "Add Monthly Test" below to set up a test for one of your classes.'
-              : 'No monthly tests have been given to your class yet.',
+              ? 'Tap "Add Class Test" below to set up a test for one of your classes.'
+              : 'No class tests have been given to your class yet.',
         )
       : ListView.separated(
       padding: const EdgeInsets.all(16),

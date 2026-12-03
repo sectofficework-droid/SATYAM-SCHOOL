@@ -673,7 +673,7 @@ class StaffAdminService {
     return _list(res);
   }
 
-  // ── Exams: Monthly Test default max marks ──────────────────────────────────
+  // ── Exams: Class Test default max marks ──────────────────────────────────
   static Future<int> getMonthlyTestMaxMarks() async {
     final res = await client.from('school_profile').select('monthly_test_max_marks').limit(1).maybeSingle();
     return (res?['monthly_test_max_marks'] as num?)?.toInt() ?? 25;
@@ -683,7 +683,7 @@ class StaffAdminService {
     await _withNetworkRetry(() => client.rpc('staff_admin_save_monthly_test_max_marks', params: {'p_employee_id': employeeId, 'p_session_token': AuthService.to.sessionToken, 'p_max_marks': maxMarks}));
   }
 
-  // ── Exams: Monthly Tests, read-only visibility ──────────────────────────────
+  // ── Exams: Class Tests, read-only visibility ──────────────────────────────
   static Future<List<Map<String, dynamic>>> monthlyTests(String employeeId) async {
     final res = await _withNetworkRetry(() => client.rpc('staff_admin_monthly_tests', params: {'p_employee_id': employeeId, 'p_session_token': AuthService.to.sessionToken}));
     return _list(res);

@@ -1,10 +1,11 @@
 import supabase from "./supabase";
 import { toIsoDateLocal } from "./utils";
 
-// ── Monthly Test — default full marks (admin-configurable, still 25 by default) ──
+// ── Class Test — default full marks (admin-configurable, still 25 by default) ──
 // Stored on the single-row school_profile table. The teacher app reads this
-// when creating a new Monthly Test instead of a hardcoded value, so
-// management can change it here without an app release.
+// when creating a new Class Test instead of a hardcoded value, so
+// management can change it here without an app release. (Function/column
+// names below still say "monthly test" - only the user-facing label changed.)
 
 export async function getMonthlyTestMaxMarks() {
   const { data, error } = await supabase
@@ -24,7 +25,7 @@ export async function saveMonthlyTestMaxMarks(maxMarks) {
   if (error) throw error;
 }
 
-// ── Monthly Tests (freeform, created by subject teachers in the app) ──────
+// ── Class Tests (freeform, created by subject teachers in the app) ──────
 // Read-only for admin - teachers still create/manage these from the mobile
 // app; this just gives management visibility into what's been scheduled
 // and marked, matching what the "Official Exams" section below already

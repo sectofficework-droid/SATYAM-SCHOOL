@@ -10,7 +10,7 @@ import '../my_attendance/teacher_my_attendance_page.dart';
 // teacher's own punch in/out history, now "Teacher Attendance" -
 // teacher_my_attendance_page). Both pages already support `embedded: true`
 // to render just their body, same pattern as teacher_exams_page.dart's
-// Monthly Test/Main Exams merge. Neither tab has internal drill-down
+// Class Test/Main Exams merge. Neither tab has internal drill-down
 // navigation (both are flat), so no PopScope/GlobalKey back-button handling
 // is needed here.
 class TeacherAttendanceModulePage extends StatefulWidget {

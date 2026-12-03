@@ -4,7 +4,7 @@ import '../marks/student_marks_page.dart';
 import '../official_results/student_official_results_page.dart';
 
 // Single "Exams & Marks" entry point, merging what used to be two separate
-// modules: Monthly Test (freeform, subject-teacher-created — student_marks_page)
+// modules: Class Test (freeform, subject-teacher-created — student_marks_page)
 // and Main Exams (admin-managed First Unit Test/Half Yearly/Annual —
 // student_official_results_page). Both pages already support `embedded: true`
 // to render just their body, so this wrapper just adds the tab switcher and
@@ -18,7 +18,7 @@ class StudentExamsPage extends StatefulWidget {
 }
 
 class _StudentExamsPageState extends State<StudentExamsPage> {
-  // 0 = Monthly Test, 1 = Main Exams
+  // 0 = Class Test, 1 = Main Exams
   int _tab = 0;
 
   @override
@@ -52,7 +52,7 @@ class _StudentExamsPageState extends State<StudentExamsPage> {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(color: AppColors.navy.withValues(alpha: .08), borderRadius: BorderRadius.circular(12)),
       child: Row(children: [
-        Expanded(child: _tabButton('Monthly Test', 0)),
+        Expanded(child: _tabButton('Class Test', 0)),
         Expanded(child: _tabButton('Main Exams', 1)),
       ]),
     ),

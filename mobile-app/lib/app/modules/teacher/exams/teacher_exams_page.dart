@@ -4,7 +4,7 @@ import '../marks/teacher_marks_page.dart';
 import '../official_exams/teacher_official_exams_page.dart';
 
 // Single "Exams & Marks" entry point, merging what used to be two separate
-// modules: Monthly Test (freeform, subject-teacher-created — teacher_marks_page)
+// modules: Class Test (freeform, subject-teacher-created — teacher_marks_page)
 // and Main Exams (admin-managed First Unit Test/Half Yearly/Annual —
 // teacher_official_exams_page). Both pages already support `embedded: true`
 // to render just their body, so this wrapper just adds the tab switcher and
@@ -18,7 +18,7 @@ class TeacherExamsPage extends StatefulWidget {
 }
 
 class _TeacherExamsPageState extends State<TeacherExamsPage> {
-  // 0 = Monthly Test, 1 = Main Exams
+  // 0 = Class Test, 1 = Main Exams
   int _tab = 0;
 
   // Lets this page see into (and step back) each embedded tab's own
@@ -46,7 +46,7 @@ class _TeacherExamsPageState extends State<TeacherExamsPage> {
 
     if (widget.embedded) return body;
 
-    // Mid-flow on either tab (Monthly Test's selected exam, or Main Exams'
+    // Mid-flow on either tab (Class Test's selected exam, or Main Exams'
     // class/subject/entry/overview), the system back gesture and the
     // AppBar's default back button should step back one screen inside that
     // flow instead of popping this whole page straight to wherever it was
@@ -96,7 +96,7 @@ class _TeacherExamsPageState extends State<TeacherExamsPage> {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(color: AppColors.navy.withValues(alpha: .08), borderRadius: BorderRadius.circular(12)),
       child: Row(children: [
-        Expanded(child: _tabButton('Monthly Test', 0)),
+        Expanded(child: _tabButton('Class Test', 0)),
         Expanded(child: _tabButton('Main Exams', 1)),
       ]),
     ),

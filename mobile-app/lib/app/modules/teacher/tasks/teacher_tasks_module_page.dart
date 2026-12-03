@@ -9,7 +9,7 @@ import '../daily_tasks/teacher_daily_tasks_page.dart';
 // "Regular Tasks" here (recurring day-to-day checklist items -
 // teacher_daily_tasks_page). Both pages already support `embedded: true`
 // to render just their body, so this wrapper just adds the tab switcher,
-// same pattern as teacher_exams_page.dart's Monthly Test/Main Exams merge.
+// same pattern as teacher_exams_page.dart's Class Test/Main Exams merge.
 // Neither tab has its own internal drill-down navigation (both are flat
 // lists), so unlike that merge, no PopScope/GlobalKey back-button handling
 // is needed here - the default single-level Navigator.pop is already
