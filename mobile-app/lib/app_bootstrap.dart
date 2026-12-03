@@ -9,8 +9,10 @@ import 'package:firebase_core/firebase_core.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/auth_service.dart';
 import 'core/services/push_notification_service.dart';
+import 'core/services/maintenance_service.dart';
 import 'core/app_config.dart';
 import 'core/utils/diagnostic_logger.dart';
+import 'common/widgets/friendly_status_screen.dart';
 import 'app/routes/app_routes.dart';
 
 const _supabaseUrl = 'https://hxkowdaugkkumvzyfsai.supabase.co';
@@ -64,6 +66,11 @@ Future<void> runSatyamApp({
       DiagnosticLogger.instance.fatal(error.toString(), {'stack': stack.toString()});
       return true;
     };
+    // Replaces Flutter's default error box (the debug-mode red screen, or an
+    // unhelpfully blank grey box in release) with a friendly "we're working
+    // on it" message wherever a widget fails to build - FlutterError.onError
+    // above already logs the real error, this only changes what the user sees.
+    ErrorWidget.builder = (details) => FriendlyStatusScreen.error();
 
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
@@ -82,6 +89,12 @@ Future<void> runSatyamApp({
       DiagnosticLogger.instance.fatal('Supabase.initialize failed or timed out: $error', {'stack': stack.toString()});
     }
     unawaited(DiagnosticLogger.instance.refreshEnabledFlag());
+    // Awaited (unlike the diagnostics flag above) so the very first frame
+    // already reflects it - otherwise splash/login would flash briefly
+    // before flipping to the maintenance screen a moment later.
+    try {
+      await MaintenanceService.refresh().timeout(const Duration(seconds: 5));
+    } catch (_) {}
 
     // Register and initialise AuthService (restores session from secure storage)
     final authService = Get.put(AuthService());
@@ -186,6 +199,20 @@ class _SatyamSchoolAppState extends State<SatyamSchoolApp> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
+    if (MaintenanceService.enabled) {
+      return GetMaterialApp(
+        title: 'Satyam School',
+        theme: AppTheme.light,
+        debugShowCheckedModeBanner: false,
+        home: FriendlyStatusScreen.maintenance(
+          message: MaintenanceService.message,
+          onRetry: () async {
+            await MaintenanceService.refresh();
+            if (mounted) setState(() {});
+          },
+        ),
+      );
+    }
     return GetMaterialApp(
       title: 'Satyam School',
       theme: AppTheme.light,
