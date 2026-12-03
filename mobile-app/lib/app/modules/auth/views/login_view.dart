@@ -10,7 +10,13 @@ class LoginView extends GetView<LoginController> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      resizeToAvoidBottomInset: true,
+      // false, not the default true: the header above the form card has a
+      // fixed-size logo+title that doesn't shrink - letting the keyboard
+      // resize the whole body (and so the header's flex slice) overflowed
+      // it the moment the keyboard opened. The form card's own
+      // SingleChildScrollView below adds the keyboard-height padding
+      // instead, so fields still scroll clear of the keyboard.
+      resizeToAvoidBottomInset: false,
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.navyGradient),
         child: SafeArea(
@@ -100,7 +106,7 @@ class _FormCard extends StatelessWidget {
       borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
     ),
     child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+      padding: EdgeInsets.fromLTRB(24, 28, 24, 24 + MediaQuery.of(context).viewInsets.bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
