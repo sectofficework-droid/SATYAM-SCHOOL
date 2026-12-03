@@ -35,7 +35,7 @@ import {
   getAcademicYears, addAcademicYear, deleteAcademicYear, saveCurrentYear,
   getFeeStructuresForYear, saveFeeStructuresForYear,
   getClassesWithSections, setClassActiveInDB, insertSection, deleteSectionFromDB, updateSectionTeacher,
-  addSupportingTeacher, removeSupportingTeacher,
+  addSupportingTeacher, removeSupportingTeacher, renumberAllRollNos,
   getTeachingEmployees, getAllClassSubjects, saveClassSubjects, getOptionalSubjects,
   getPeriodDefs, savePeriodDefs, getDayGroupWeekdays, saveDayGroupWeekdays,
   getFeeReminderTemplates, saveFeeReminderTemplates,
@@ -1096,6 +1096,20 @@ function ClassSectionsTab() {
     }
   }
 
+  const [renumbering, setRenumbering] = useState(false);
+  async function handleRenumberAllRollNos() {
+    if (!window.confirm("Renumber every section in every class to Roll 1, 2, 3... (keeping each section's current order)? This updates all students at once.")) return;
+    setRenumbering(true);
+    try {
+      const count = await renumberAllRollNos();
+      alert(count ? `${count} student${count === 1 ? "" : "s"} renumbered across all sections.` : "No students to renumber.");
+    } catch (err) {
+      alert("Failed to renumber roll numbers: " + (err?.message || "Unknown error"));
+    } finally {
+      setRenumbering(false);
+    }
+  }
+
   function addSectionLocal(cls) {
     setRows(prev => prev.map(r => {
       if (r.cls !== cls) return r;
@@ -1174,7 +1188,16 @@ function ClassSectionsTab() {
               {editMode ? "Managing sections and class teachers" : `${activeRows.length} classes currently running · Click Edit to manage sections and teachers`}
             </p>
           </div>
-          <EditBar editMode={editMode} saved={saved} onEdit={startEdit} onSave={save} onCancel={cancel}/>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleRenumberAllRollNos}
+              disabled={renumbering}
+              title="Renumber every class's roll numbers to 1, 2, 3... with no gaps, keeping each section's current order"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-gray-300 text-gray-500 text-xs font-semibold hover:border-school-navy hover:text-school-navy transition-colors disabled:opacity-50">
+              <Hash className="w-3.5 h-3.5"/> {renumbering ? "Renumbering…" : "Renumber All Roll Nos"}
+            </button>
+            <EditBar editMode={editMode} saved={saved} onEdit={startEdit} onSave={save} onCancel={cancel}/>
+          </div>
         </div>
         <div className="divide-y divide-gray-100">
           {activeRows.map(row => {

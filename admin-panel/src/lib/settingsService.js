@@ -406,6 +406,53 @@ export async function removeSupportingTeacher(sectionId, employeeId) {
   if (error) throw error;
 }
 
+// Resequences every student in ONE section to Roll 1, 2, 3... with no gaps
+// or duplicates, keeping their existing relative order (current roll_no
+// ascending, nulls last). Rows are updated one at a time in that same
+// ascending order - each new value is always <= its own old value, so it
+// never collides with an untouched row still holding its original number
+// (no temporary negative-number juggling needed to satisfy the
+// (academic_year_id, class_id, section_id, roll_no) UNIQUE constraint).
+async function renumberOneSection(sectionId, yearId) {
+  const { data: rows, error } = await supabase
+    .from("student_enrollments")
+    .select("id, roll_no")
+    .eq("section_id", sectionId)
+    .eq("academic_year_id", yearId)
+    .order("roll_no", { ascending: true, nullsFirst: false })
+    .order("id", { ascending: true });
+  if (error) throw error;
+  if (!rows || rows.length === 0) return 0;
+
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].roll_no === i + 1) continue; // already correct, skip the write
+    const { error: updErr } = await supabase
+      .from("student_enrollments")
+      .update({ roll_no: i + 1 })
+      .eq("id", rows[i].id);
+    if (updErr) throw updErr;
+  }
+  return rows.length;
+}
+
+// Same as renumberOneSection, but for every section of every class in one
+// go - so renumbering isn't a per-section manual chore each time rolls drift
+// out of sequence (a withdrawal, a mid-year transfer, etc.).
+export async function renumberAllRollNos() {
+  const { data: yr, error: yrErr } = await supabase
+    .from("academic_years").select("id").eq("is_current", true).single();
+  if (yrErr) throw yrErr;
+
+  const { data: sections, error: secErr } = await supabase.from("sections").select("id");
+  if (secErr) throw secErr;
+
+  let total = 0;
+  for (const sec of sections || []) {
+    total += await renumberOneSection(sec.id, yr.id);
+  }
+  return total;
+}
+
 export async function deleteSectionFromDB(sectionId) {
   await linkClassTeacher(sectionId, null);
   const { error } = await supabase

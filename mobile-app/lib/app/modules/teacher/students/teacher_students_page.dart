@@ -171,14 +171,14 @@ class _StudentRow extends StatelessWidget {
             child: S3Image(
               s3Key: student['photo_url'] as String?,
               width: 44, height: 44, fit: BoxFit.cover,
-              fallback: (_) => _initialsAvatar(name),
+              fallback: (_) => _rollAvatar(student['roll_no']),
             ),
           ),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(name.isEmpty ? '—' : name,
               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.text)),
-            Text('GR: ${student['grno'] ?? '—'}  ·  Roll: ${student['roll_no'] ?? '—'}',
+            Text('GR: ${student['grno'] ?? '—'}',
               style: const TextStyle(color: AppColors.textLight, fontSize: 11)),
           ])),
           IconButton(
@@ -189,6 +189,22 @@ class _StudentRow extends StatelessWidget {
           const Icon(Icons.chevron_right_rounded, color: AppColors.textHint),
         ]),
       ),
+    );
+  }
+
+  // Square avatar fallback for the list row when there's no photo - shows
+  // Roll No instead of name initials so it doubles as a roll-number badge.
+  Widget _rollAvatar(dynamic rollNo) {
+    final text = (rollNo == null || rollNo.toString().trim().isEmpty) ? '—' : rollNo.toString();
+    return Container(
+      width: 44, height: 44,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [AppColors.navy, AppColors.navyMid],
+          begin: Alignment.topLeft, end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Center(child: Text(text,
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15))),
     );
   }
 

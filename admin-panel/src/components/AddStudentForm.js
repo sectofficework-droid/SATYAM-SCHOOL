@@ -844,7 +844,7 @@ export default function AddStudentForm({ variant = "page", onCancel, onSaved }) 
                   className={`w-full pl-9 pr-3 py-2.5 rounded-xl border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-school-navy/30 ${form.rollNo ? "border-school-navy/30 bg-blue-50 text-school-navy" : "border-gray-200 bg-gray-50 text-gray-400"}`}
                   placeholder={form.std ? "Enter roll no" : "Select class first"}
                   value={form.rollNo}
-                  onChange={e => setForm(p => ({ ...p, rollNo: e.target.value }))}
+                  onChange={e => setForm(p => ({ ...p, rollNo: e.target.value.replace(/[^0-9]/g, "") }))}
                   disabled={!form.std}
                 />
                 {autoRollNo && Number(form.rollNo) !== autoRollNo && (
