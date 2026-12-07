@@ -41,6 +41,9 @@ abstract class Routes {
   static const studentRules     = '/student/rules';
   static const studentTimetable = '/student/timetable';
   static const studentHelpDesk  = '/student/help-desk';
+  static const studentCalendar  = '/student/calendar';
+  static const studentDailyLog  = '/student/daily-log';
+  static const studentNotebook  = '/student/notebook';
   // Attendance kiosk flavor - standalone, no login-gated home route.
   static const kioskHome          = '/attendance/home';
   static const kioskPunch         = '/attendance/punch';

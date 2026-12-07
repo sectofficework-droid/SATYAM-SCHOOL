@@ -14,6 +14,9 @@ import '../modules/student/query/student_query_page.dart';
 import '../modules/student/rules/student_rules_page.dart';
 import '../modules/student/timetable/student_timetable_page.dart';
 import '../modules/student/help_desk/student_help_desk_page.dart';
+import '../modules/student/calendar/student_calendar_page.dart';
+import '../modules/student/daily_log/student_daily_log_page.dart';
+import '../modules/student/notebook/student_notebook_page.dart';
 import 'app_routes.dart';
 
 // Route table for the Student-flavor build only - the Teacher app's build
@@ -39,5 +42,8 @@ class AppPagesStudent {
     GetPage(name: Routes.studentRules,    page: () => const StudentRulesPage()),
     GetPage(name: Routes.studentTimetable, page: () => const StudentTimetablePage()),
     GetPage(name: Routes.studentHelpDesk, page: () => const StudentHelpDeskPage()),
+    GetPage(name: Routes.studentCalendar, page: () => const StudentCalendarPage()),
+    GetPage(name: Routes.studentDailyLog, page: () => const StudentDailyLogPage()),
+    GetPage(name: Routes.studentNotebook, page: () => const StudentNotebookPage()),
   ];
 }

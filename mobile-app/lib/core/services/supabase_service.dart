@@ -183,6 +183,22 @@ class SupabaseService {
     return List<Map<String, dynamic>>.from(res);
   }
 
+  // Student's own read-only view of the two teacher-filled logs above -
+  // added 2026-12-07, students previously had no way to see either at all.
+  static Future<List<Map<String, dynamic>>> fetchMyDailyLog(String studentId, String sessionToken) async {
+    final res = await client.rpc('fetch_my_daily_log', params: {
+      'p_student_id': studentId, 'p_session_token': sessionToken,
+    }) as List;
+    return List<Map<String, dynamic>>.from(res);
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchMyNotebookLog(String studentId, String sessionToken) async {
+    final res = await client.rpc('fetch_my_notebook_log', params: {
+      'p_student_id': studentId, 'p_session_token': sessionToken,
+    }) as List;
+    return List<Map<String, dynamic>>.from(res);
+  }
+
   // REQ-FEAT-018 (2026-10-18): students flagged by the backend's exam/
   // daily-log/attendance signals, scoped to classes this teacher teaches -
   // re-evaluates server-side before returning, so it's always fresh.
