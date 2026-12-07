@@ -296,7 +296,13 @@ class _TeacherHomeworkPageState extends State<TeacherHomeworkPage> {
         );
         },
       ),
-    ).then((_) => descCtrl.dispose());
+      // REQ-BUG (2026-12-07, live-reproduced on the web build): disposing
+      // descCtrl the instant this Future completes raced the sheet's own
+      // closing/slide-down transition (still rebuilding the TextField each
+      // frame, sometimes alongside the keyboard's own dismiss animation) -
+      // "A TextEditingController was used after being disposed." One frame's
+      // delay lets that transition finish first.
+    ).then((_) => WidgetsBinding.instance.addPostFrameCallback((_) => descCtrl.dispose()));
   }
 
   // Class isn't editable here (matches update_homework server-side, which
@@ -432,7 +438,9 @@ class _TeacherHomeworkPageState extends State<TeacherHomeworkPage> {
           ),
         ),
       ),
-    ).then((_) => descCtrl.dispose());
+      // See the matching note in _showAddSheet above - same dispose-vs-
+      // closing-transition race.
+    ).then((_) => WidgetsBinding.instance.addPostFrameCallback((_) => descCtrl.dispose()));
   }
 
   void _confirmDeleteHomework(Map<String, dynamic> hw) {
