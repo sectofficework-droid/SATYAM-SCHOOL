@@ -46,6 +46,12 @@ dependencies:
   pdf: ^3.11.1
   printing: ^5.13.1
 
+  # Student marksheet view (2026-12-07) - loads the existing admin-panel
+  # marksheet HTML (same template an admin already prints to PDF) in-app;
+  # not supported on the web dev build (see student_marksheet_page.dart),
+  # which falls back to url_launcher - Android/iOS only in production.
+  webview_flutter: ^4.10.0
+
   # Face-scan staff attendance (on-device: detection via ML Kit, identity
   # match via a bundled MobileFaceNet TFLite model)
   camera: ^0.12.0+2

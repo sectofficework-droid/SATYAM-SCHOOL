@@ -55,11 +55,16 @@ export async function getCurrentOfficialExams() {
   return getOfficialExams(year.id);
 }
 
-async function fetchAttendanceByStudent(students, year) {
+// client defaults to the browser singleton (every existing call site), but
+// a caller running server-side with no admin session (e.g. the student
+// marksheet API route) can pass its own service-role client instead -
+// student_attendance has anon fully locked out (REQ-SEC-002), unlike most
+// of this file's other reads.
+async function fetchAttendanceByStudent(students, year, client = supabase) {
   const attendanceByStudent = {};
   if (!year) return attendanceByStudent;
   const studentIds = students.map(s => s._studentId);
-  const { data: attRows, error: attErr } = await supabase
+  const { data: attRows, error: attErr } = await client
     .from("student_attendance")
     .select("student_id, status")
     .in("student_id", studentIds)
@@ -115,7 +120,7 @@ function withRank(sheets) {
 // student: per-subject marks for each official exam (0/max when a mark
 // hasn't been entered yet), totals, percentage, grade, result, rank within
 // the group, and present/total attendance days for the current academic year.
-export async function getMarksheetsForClass(students, className) {
+export async function getMarksheetsForClass(students, className, client = supabase) {
   if (!students.length) return [];
 
   const subjects = await getClassSubjects(className);
@@ -128,7 +133,7 @@ export async function getMarksheetsForClass(students, className) {
   const absentByExamStudentSubject = {};
   const enteredByExamStudentSubject = {};
   if (examIds.length) {
-    const { data: configRows, error: configErr } = await supabase
+    const { data: configRows, error: configErr } = await client
       .from("official_exam_subject_config")
       .select("exam_id, subject_name, max_marks")
       .in("exam_id", examIds)
@@ -138,7 +143,7 @@ export async function getMarksheetsForClass(students, className) {
       configByExamSubject[`${c.exam_id}:${c.subject_name}`] = Number(c.max_marks) || 50;
     });
 
-    const { data: markRows, error: markErr } = await supabase
+    const { data: markRows, error: markErr } = await client
       .from("official_exam_marks")
       .select("exam_id, student_id, subject_name, marks_obtained, is_absent")
       .in("exam_id", examIds)
@@ -152,7 +157,7 @@ export async function getMarksheetsForClass(students, className) {
     });
   }
 
-  const attendanceByStudent = await fetchAttendanceByStudent(students, year);
+  const attendanceByStudent = await fetchAttendanceByStudent(students, year, client);
   const remarksByStudent = await fetchRemarksByStudent(students, year);
 
   const sheets = students.map(s => {
@@ -343,13 +348,13 @@ export async function getExamMarksForEditing(students, className, examId) {
 
 // Same as getMarksheetsForClass but for a single official exam - subjectRows
 // has one {obtained,max,grade} entry per subject instead of a per-exam array.
-export async function getSingleExamMarksheet(students, className, examId) {
+export async function getSingleExamMarksheet(students, className, examId, client = supabase) {
   if (!students.length) return [];
 
   const subjects = await getClassSubjects(className);
   const year = await getCurrentAcademicYear().catch(() => null);
 
-  const { data: configRows, error: configErr } = await supabase
+  const { data: configRows, error: configErr } = await client
     .from("official_exam_subject_config")
     .select("subject_name, max_marks")
     .eq("exam_id", examId)
@@ -358,7 +363,7 @@ export async function getSingleExamMarksheet(students, className, examId) {
   const maxBySubject = {};
   (configRows || []).forEach(c => { maxBySubject[c.subject_name] = Number(c.max_marks) || 50; });
 
-  const { data: markRows, error: markErr } = await supabase
+  const { data: markRows, error: markErr } = await client
     .from("official_exam_marks")
     .select("student_id, subject_name, marks_obtained, is_absent")
     .eq("exam_id", examId)
@@ -372,7 +377,7 @@ export async function getSingleExamMarksheet(students, className, examId) {
     absentByStudentSubject[key] = !!m.is_absent;
   });
 
-  const attendanceByStudent = await fetchAttendanceByStudent(students, year);
+  const attendanceByStudent = await fetchAttendanceByStudent(students, year, client);
   const remarksByStudent = await fetchRemarksByStudent(students, year);
 
   const sheets = students.map(s => {

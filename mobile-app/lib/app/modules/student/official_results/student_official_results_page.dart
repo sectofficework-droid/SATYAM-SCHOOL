@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/supabase_service.dart';
+import '../marksheet/student_marksheet_page.dart';
 
 class StudentOfficialResultsPage extends StatefulWidget {
   final bool embedded;
@@ -119,9 +120,9 @@ class _StudentOfficialResultsPageState extends State<StudentOfficialResultsPage>
                 onRefresh: _load,
                 child: ListView.separated(
                   padding: const EdgeInsets.all(16),
-                  itemCount: _results.length,
+                  itemCount: _results.length + 1,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (_, i) => _buildExamCard(_results[i]),
+                  itemBuilder: (_, i) => i == 0 ? _buildFinalMarksheetButton() : _buildExamCard(_results[i - 1]),
                 ),
               );
 
@@ -134,6 +135,23 @@ class _StudentOfficialResultsPageState extends State<StudentOfficialResultsPage>
       body: body,
     );
   }
+
+  Widget _buildFinalMarksheetButton() => Container(
+    margin: const EdgeInsets.only(bottom: 4),
+    child: OutlinedButton.icon(
+      onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => const StudentMarksheetPage(title: 'Final Marksheet'),
+      )),
+      icon: const Icon(Icons.description_outlined, size: 18),
+      label: const Text('View Final Marksheet'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.navy,
+        side: const BorderSide(color: AppColors.navy),
+        minimumSize: const Size.fromHeight(44),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+  );
 
   Widget _buildExamCard(Map<String, dynamic> exam) {
     final id     = exam['id'] as String;
@@ -194,18 +212,33 @@ class _StudentOfficialResultsPageState extends State<StudentOfficialResultsPage>
         ),
         if (isOpen && !locked) Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-          child: Column(children: subjectRows.map((row) {
-            final obtained = row['obtained'] as double?;
-            final max = row['max'] as double;
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(children: [
-                Expanded(child: Text(row['subject'] as String, style: const TextStyle(fontSize: 13, color: AppColors.text))),
-                Text(obtained != null ? '${obtained.toStringAsFixed(0)} / ${max.toStringAsFixed(0)}' : 'Pending',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: obtained != null ? AppColors.text : AppColors.textHint)),
-              ]),
-            );
-          }).toList()),
+          child: Column(children: [
+            ...subjectRows.map((row) {
+              final obtained = row['obtained'] as double?;
+              final max = row['max'] as double;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(children: [
+                  Expanded(child: Text(row['subject'] as String, style: const TextStyle(fontSize: 13, color: AppColors.text))),
+                  Text(obtained != null ? '${obtained.toStringAsFixed(0)} / ${max.toStringAsFixed(0)}' : 'Pending',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: obtained != null ? AppColors.text : AppColors.textHint)),
+                ]),
+              );
+            }),
+            if (anyMarked) Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => StudentMarksheetPage(examId: id, title: '${exam['name']} Marksheet'),
+                  )),
+                  icon: const Icon(Icons.description_outlined, size: 16),
+                  label: const Text('View Marksheet'),
+                ),
+              ),
+            ),
+          ]),
         ),
       ]),
     );
