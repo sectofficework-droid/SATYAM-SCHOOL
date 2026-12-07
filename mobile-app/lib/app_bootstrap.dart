@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:http/http.dart' as http;
 import 'package:firebase_core/firebase_core.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/auth_service.dart';
 import 'core/services/push_notification_service.dart';
 import 'core/services/maintenance_service.dart';
+import 'core/services/session_aware_http_client.dart';
 import 'core/app_config.dart';
 import 'core/utils/diagnostic_logger.dart';
 import 'common/widgets/friendly_status_screen.dart';
@@ -79,8 +81,13 @@ Future<void> runSatyamApp({
     ));
 
     try {
-      await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseKey)
-          .timeout(const Duration(seconds: 10));
+      await Supabase.initialize(
+        url: _supabaseUrl,
+        publishableKey: _supabaseKey,
+        httpClient: SessionAwareHttpClient(http.Client(), () {
+          if (Get.isRegistered<AuthService>()) AuthService.to.handleExpiredSession();
+        }),
+      ).timeout(const Duration(seconds: 10));
     } catch (error, stack) {
       // Supabase not initializing is a real problem (every screen needs its
       // client) - but reaching runApp() so the user sees *something* (and so

@@ -20,6 +20,7 @@ class AuthService extends GetxService {
   final role       = UserRole.none.obs;
   final profile    = Rx<Map<String, dynamic>?>(null);
   final isLoggedIn = false.obs;
+  bool _handlingExpiredSession = false;
 
   // REQ-SEC-002 Category 3 (2026-09-19): the session token minted by
   // teacher_login/student_login/redeem_impersonation_code/
@@ -240,6 +241,29 @@ class AuthService extends GetxService {
     final updated = {...profile.value!, ...patch};
     await _storage.write(key: 'user_profile', value: jsonEncode(updated));
     profile.value = updated;
+  }
+
+  // Called by SessionAwareHttpClient when ANY session-gated RPC rejects
+  // with "Not authorized" - i.e. the cached session_token no longer has a
+  // matching live row in mobile_sessions (commonly: the 7-day sliding
+  // window simply lapsed from not opening the app - see
+  // session_aware_http_client.dart for the full trace). A burst of calls
+  // can all fail near-simultaneously on app start (teacher_home's own
+  // _loadNotifications alone fires ~6), so this only runs once per actual
+  // expiry rather than once per failed call.
+  Future<void> handleExpiredSession() async {
+    if (!isLoggedIn.value || _handlingExpiredSession) return;
+    _handlingExpiredSession = true;
+    try {
+      await signOut();
+      Get.snackbar(
+        'Session Expired',
+        'Please log in again to continue.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } finally {
+      _handlingExpiredSession = false;
+    }
   }
 
   Future<void> signOut() async {
