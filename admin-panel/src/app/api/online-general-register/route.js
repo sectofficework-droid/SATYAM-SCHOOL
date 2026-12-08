@@ -36,6 +36,7 @@ import { getAdminClient, requireAdminSession } from "@/lib/apiAuth";
 
 const TABLE = "online_general_register";
 const META_TABLE = "online_general_register_meta";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // camelCase route/UI field -> snake_case DB column (mapping shared by
 // seed/update/read so JSON contract at this route's edge never changes).
@@ -421,8 +422,13 @@ export async function DELETE(request) {
     // unrelated/newer value set another way is never clobbered) so the
     // number is immediately free to reuse. No-ops harmlessly for legacy
     // seeded rows whose id isn't a real student id.
+    // Legacy/seeded register rows use non-UUID ids ("GR-239", "P013", ...)
+    // that were never a real student id - querying students.id (a uuid
+    // column) with one of those throws a Postgres cast error on every
+    // such delete, so only attempt the clear when id actually looks like
+    // a student uuid (i.e. this row was created via the Add flow).
     const deletedGr = existing.gr_no ? String(existing.gr_no).trim() : "";
-    if (deletedGr && deletedGr !== "-") {
+    if (deletedGr && deletedGr !== "-" && UUID_RE.test(id)) {
       const { error: clearErr } = await supabaseAdmin
         .from("students")
         .update({ grno: null, updated_at: new Date().toISOString() })
