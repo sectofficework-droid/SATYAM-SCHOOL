@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/app_config.dart';
 import '../../../app/routes/app_routes.dart';
+import '../../../common/widgets/force_change_password_page.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -102,6 +103,16 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     }
     final auth = AuthService.to;
     if (auth.isLoggedIn.value) {
+      // REQ-SEC-023: a restored session (no plaintext password in memory
+      // here) still can't skip the forced password change - the cached
+      // profile already carries must_change_password from the original
+      // login response.
+      if (auth.profile.value?['must_change_password'] == true) {
+        Get.offAll(() => ForceChangePasswordPage(
+          subjectType: AppConfig.lockedRole == UserRole.teacher ? 'teacher' : 'student',
+        ));
+        return;
+      }
       // This build is locked to one role (see AppConfig), so there's only
       // ever one home route to restore into - no need to branch on the
       // stored session role at all.

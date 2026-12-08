@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/app_config.dart';
 import '../../../../app/routes/app_routes.dart';
+import '../../../../common/widgets/force_change_password_page.dart';
 
 class LoginController extends GetxController {
   // Each flavor build is locked to one role (see AppConfig) - there's no
@@ -68,6 +69,17 @@ class LoginController extends GetxController {
 
     if (err != null) {
       errorMsg.value = err;
+      return;
+    }
+
+    // REQ-SEC-023: the password just used to log in is also the one this
+    // screen passes on to the forced-change page, so the teacher/student
+    // isn't made to retype a default they may barely remember.
+    if (AuthService.to.profile.value?['must_change_password'] == true) {
+      Get.offAll(() => ForceChangePasswordPage(
+        subjectType: role == UserRole.teacher ? 'teacher' : 'student',
+        currentPassword: pass,
+      ));
       return;
     }
 

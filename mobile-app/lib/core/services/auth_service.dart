@@ -293,6 +293,13 @@ class AuthService extends GetxService {
   }
 
   String _friendlyError(String raw) {
+    // REQ-SEC-023: teacher_login/student_login now rate-limit (5 fails ->
+    // 15-min lockout), same 'locked_out:N' RAISE EXCEPTION format and
+    // regex this project's kiosk PIN dialog already parses.
+    final lockedMatch = RegExp(r'locked_out:(\d+)').firstMatch(raw);
+    if (lockedMatch != null) {
+      return 'Too many incorrect attempts. Try again in ${lockedMatch.group(1)} minute(s).';
+    }
     if (raw.contains('network') || raw.contains('SocketException')) return 'No internet connection.';
     return 'Something went wrong. Please try again.';
   }
