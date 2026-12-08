@@ -4673,18 +4673,21 @@ function GovernmentEntryPageInner() {
           }
         }
 
-        // Optimistically update dbStudents in memory so UI reflects changes instantly
+        // Optimistically update dbStudents in memory so UI reflects changes instantly.
+        // REQ-BUG-080: this used to write a nested { student: { grno, ... } } shape
+        // that doesn't exist anywhere else in dbStudents (the real shape is flat —
+        // studentId/enrollNo/grNo, as checkGrConflict reads it) so it silently never
+        // matched any row. The old GR No was never cleared from the cache after a
+        // GR change here, so reassigning it to a different student kept reporting
+        // a conflict against a student who, in the real DB, no longer held it.
         setDbStudents(prev => prev.map(s => {
-          if (s.student?.id === modalRow.studentId || s.enrollment_no === modalRow.enrollNo) {
+          if ((s.studentId || s.id) === modalRow.studentId || s.enrollNo === modalRow.enrollNo) {
             return {
               ...s,
-              student: {
-                ...s.student,
-                grno: formGrNo.trim() || s.student?.grno,
-                udise: udiseValue,
-                apaar: formApaar.trim() || s.student?.apaar,
-              },
-              deactivate_reason: chosenRemarks || s.deactivate_reason,
+              grNo: formGrNo.trim() || s.grNo,
+              udise: udiseValue,
+              apaar: formApaar.trim() || s.apaar,
+              remarks: chosenRemarks || s.remarks,
             };
           }
           return s;
@@ -4694,7 +4697,7 @@ function GovernmentEntryPageInner() {
           setOnlineGrDataset(prev => ({
             ...prev,
             [targetOnlineGrSec]: (prev[targetOnlineGrSec] || []).map(r =>
-              r.id === targetOnlineGrId ? { ...r, udise: udiseValue, remarks: chosenRemarks || r.remarks } : r
+              r.id === targetOnlineGrId ? { ...r, grNo: formGrNo.trim() || r.grNo, udise: udiseValue, remarks: chosenRemarks || r.remarks } : r
             ),
           }));
         }
@@ -4833,18 +4836,17 @@ function GovernmentEntryPageInner() {
         }
       }
 
-      // Optimistically update dbStudents in memory so UI reflects changes instantly
+      // Optimistically update dbStudents in memory so UI reflects changes instantly.
+      // REQ-BUG-080: same nested-shape fix as the UDISE Entry branch above —
+      // dbStudents is flat (studentId/enrollNo/grNo), so this never matched before.
       setDbStudents(prev => prev.map(s => {
-        if (s.student?.id === modalRow.studentId || s.enrollment_no === modalRow.enrollNo) {
+        if ((s.studentId || s.id) === modalRow.studentId || s.enrollNo === modalRow.enrollNo) {
           return {
             ...s,
-            student: {
-              ...s.student,
-              grno: formGrNo.trim() || s.student?.grno,
-              pen: penValue,
-              apaar: formApaar.trim() || s.student?.apaar,
-            },
-            deactivate_reason: chosenRemarks || s.deactivate_reason,
+            grNo: formGrNo.trim() || s.grNo,
+            pen: penValue,
+            apaar: formApaar.trim() || s.apaar,
+            remarks: chosenRemarks || s.remarks,
           };
         }
         return s;
@@ -4854,7 +4856,7 @@ function GovernmentEntryPageInner() {
         setOnlineGrDataset(prev => ({
           ...prev,
           [targetOnlineGrSec]: (prev[targetOnlineGrSec] || []).map(r =>
-            r.id === targetOnlineGrId ? { ...r, pen: penValue, remarks: chosenRemarks || r.remarks } : r
+            r.id === targetOnlineGrId ? { ...r, grNo: formGrNo.trim() || r.grNo, pen: penValue, remarks: chosenRemarks || r.remarks } : r
           ),
         }));
       }
