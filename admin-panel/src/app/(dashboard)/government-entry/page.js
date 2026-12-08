@@ -3806,10 +3806,16 @@ function GovernmentEntryPageInner() {
           ...prev,
           [section]: (prev[section] || []).map(r => r.id === conflict.id ? { ...r, grNo: freshNext } : r),
         }));
-        // The register row's id doubles as the student's id when it came
-        // from this same Add flow — mirror the bump there too if so.
-        updateStudentGovId(conflict.id, { grNo: freshNext }).catch(() => {});
-        setDbStudents(prev => prev.map(s => (s.studentId || s.id) === conflict.id ? { ...s, grNo: freshNext } : s));
+        // REQ-BUG-081: the register row's id is just this table's own PK
+        // (no student_id column exists on it at all), never the real
+        // student's id - find the real holder, if any, by matching their
+        // current GR No value instead.
+        const matchedStudent = dbStudents.find(s => normKey(s.grNo) === normKey(conflict.grNo));
+        if (matchedStudent) {
+          const realId = matchedStudent.studentId || matchedStudent.id;
+          updateStudentGovId(realId, { grNo: freshNext }).catch(e => console.warn("Could not sync bumped GR No to student record:", e));
+          setDbStudents(prev => prev.map(s => s === matchedStudent ? { ...s, grNo: freshNext } : s));
+        }
       }
 
       setAddGrConflictPrompt(null);

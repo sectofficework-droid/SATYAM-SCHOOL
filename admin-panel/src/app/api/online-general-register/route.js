@@ -36,7 +36,6 @@ import { getAdminClient, requireAdminSession } from "@/lib/apiAuth";
 
 const TABLE = "online_general_register";
 const META_TABLE = "online_general_register_meta";
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // camelCase route/UI field -> snake_case DB column (mapping shared by
 // seed/update/read so JSON contract at this route's edge never changes).
@@ -411,31 +410,40 @@ export async function DELETE(request) {
       return NextResponse.json({ error: deleteErr.message }, { status: 500 });
     }
 
-    // REQ-BUG-079: deleting the Online GR row left the same GR/PR No stuck
-    // on the linked student's `students.grno` (set earlier by
+    // REQ-BUG-079/081: deleting the Online GR row left the same GR/PR No
+    // stuck on the linked student's `students.grno` (set earlier by
     // updateStudentGovId when the entry was created) - checkGrConflict in
     // the government-entry page checks dbStudents first, so that leftover
     // value kept blocking reassignment of the number to a different
-    // student even though the register entry itself was gone. For rows
-    // created via the "Add" flow, `id` here IS the student's id - clear
-    // students.grno (only when it still equals the deleted gr_no, so an
-    // unrelated/newer value set another way is never clobbered) so the
-    // number is immediately free to reuse. No-ops harmlessly for legacy
-    // seeded rows whose id isn't a real student id.
-    // Legacy/seeded register rows use non-UUID ids ("GR-239", "P013", ...)
-    // that were never a real student id - querying students.id (a uuid
-    // column) with one of those throws a Postgres cast error on every
-    // such delete, so only attempt the clear when id actually looks like
-    // a student uuid (i.e. this row was created via the Add flow).
+    // student even though the register entry itself was gone.
+    //
+    // This table has no student_id column at all (confirmed against the
+    // live schema) and this row's own `id` is just this table's own PK -
+    // a fresh crypto.randomUUID() minted client-side for a brand new entry,
+    // NOT the student's id (see saveStep1AndContinue) - matching students
+    // by `id = this row's id` was wrong and essentially never cleared the
+    // real student row. The only reliable link back to a real student is
+    // the GR/PR NUMBER ITSELF, so match students.grno by value instead.
+    // Guard: only clear it if no OTHER register row (either section) still
+    // legitimately claims that same number - e.g. "329" can be a valid
+    // General GR No and a valid Primary PR No at once - so an unrelated
+    // still-active claim on the other section is never touched.
     const deletedGr = existing.gr_no ? String(existing.gr_no).trim() : "";
-    if (deletedGr && deletedGr !== "-" && UUID_RE.test(id)) {
-      const { error: clearErr } = await supabaseAdmin
-        .from("students")
-        .update({ grno: null, updated_at: new Date().toISOString() })
-        .eq("id", id)
-        .ilike("grno", deletedGr);
-      if (clearErr) {
-        console.error("online-general-register DELETE: failed to clear students.grno:", clearErr.message);
+    if (deletedGr && deletedGr !== "-") {
+      const { data: stillClaimed, error: stillClaimedErr } = await supabaseAdmin
+        .from(TABLE)
+        .select("id")
+        .ilike("gr_no", deletedGr)
+        .limit(1)
+        .maybeSingle();
+      if (!stillClaimedErr && !stillClaimed) {
+        const { error: clearErr } = await supabaseAdmin
+          .from("students")
+          .update({ grno: null, updated_at: new Date().toISOString() })
+          .ilike("grno", deletedGr);
+        if (clearErr) {
+          console.error("online-general-register DELETE: failed to clear students.grno:", clearErr.message);
+        }
       }
     }
 
