@@ -589,6 +589,22 @@ function getLastSavedGrInfo(section, dataset, dbStudents = []) {
   return null;
 }
 
+// A GR/PR conflict only needs to hard-block when the OTHER student holding
+// that number already has their UDISE saved with the government portal -
+// at that point the number is truly "claimed" there. If their UDISE is
+// still blank, that registration never went through, so the number isn't
+// really spoken for yet - the UI should warn, not block, and let the admin
+// choose to either keep both on it or bump the older incomplete record to
+// a fresh number.
+function isUdiseSavedValue(v) {
+  return Boolean(v && v !== "-" && v !== "Active in other school" && v !== "Pending");
+}
+
+function getNextAvailableGrNo(section, dataset, dbStudentsList) {
+  const lastInfo = getLastSavedGrInfo(section, dataset, dbStudentsList);
+  return lastInfo ? getNextGrNo(lastInfo.grNo) : "";
+}
+
 // UDISE Import columns (Gujarat State Portal: ssgujarat.org)
 // Distinct required details: School Name, Principal Name, Principal Mobile No, Student UID, Request Sent Date, TC Uploaded or Not, Status, Remark
 const UDISE_IMPORT_COLUMNS = [
@@ -1955,6 +1971,19 @@ function GovernmentEntryPageInner() {
         ...prev,
         [grSubTab]: (prev[grSubTab] || []).filter(r => r.id !== deleteRow.id),
       }));
+      // REQ-BUG-079: the DELETE route already clears students.grno server-side
+      // when it matches the deleted entry's GR/PR No, so checkGrConflict's
+      // "database" source won't block reuse after a refetch - but dbStudents
+      // here is a stale in-memory cache, so mirror that clear locally too,
+      // otherwise the freed number still shows as taken until the page reloads.
+      const deletedGr = deleteRow.grNo ? String(deleteRow.grNo).trim().toLowerCase() : "";
+      if (deletedGr && deletedGr !== "-") {
+        setDbStudents(prev => prev.map(s =>
+          (s.studentId || s.id) === deleteRow.id && String(s.grNo || "").trim().toLowerCase() === deletedGr
+            ? { ...s, grNo: "" }
+            : s
+        ));
+      }
       setDeleteRow(null);
     } catch (e) {
       setDeleteError(e.message || "Failed to delete record.");
@@ -2000,6 +2029,11 @@ function GovernmentEntryPageInner() {
   const [addError, setAddError] = useState("");
   const [addSaving, setAddSaving] = useState(false);
   const [addRemarks, setAddRemarks] = useState("");
+  // REQ-FEAT-025: soft GR/PR conflict (other holder's UDISE not saved yet) -
+  // holds the pending save's forceTarget so the chosen resolution can
+  // re-invoke saveStep1AndContinue once resolved. null when no prompt is open.
+  const [addGrConflictPrompt, setAddGrConflictPrompt] = useState(null);
+  const [addGrConflictResolving, setAddGrConflictResolving] = useState(false);
   const [addCustomSection, setAddCustomSection] = useState(null);
   const addSection = (addSelectedStudent ? classSection(addSelectedStudent.cls) : null) || addCustomSection || grSubTab || "general";
   const setAddSection = useCallback((sec) => {
@@ -2412,6 +2446,9 @@ function GovernmentEntryPageInner() {
           cls: s.cls,
           enrollNo: s.enrollNo,
           grNo: s.grNo,
+          studentId: s.studentId || s.id,
+          udise: s.udise,
+          section: sec,
         };
       }
     }
@@ -2441,6 +2478,9 @@ function GovernmentEntryPageInner() {
             cls: r.cls,
             enrollNo: r.enrollNo || r.enroll_no,
             grNo: r.grNo || r.gr_no,
+            id: r.id,
+            udise: r.udise,
+            section: sName,
           };
         }
       }
@@ -2456,6 +2496,9 @@ function GovernmentEntryPageInner() {
     if (conflict.cls) details.push(conflict.cls);
     if (conflict.enrollNo && conflict.enrollNo !== "-") details.push(`Enroll: ${conflict.enrollNo}`);
     const studentDesc = `${conflict.name}${details.length ? ` (${details.join(" · ")})` : ""}`;
+    if (!isUdiseSavedValue(conflict.udise)) {
+      return `This ${regLabel} (${conflict.grNo}) is currently on ${studentDesc}, but their UID isn't saved yet, so it isn't finalized with the government portal. You can still save it here - you'll be asked whether to keep both on this number or move ${studentDesc} to a fresh one.`;
+    }
     return `This ${regLabel} (${conflict.grNo}) is already assigned to ${studentDesc}. You first need to change that student's ${regLabel} to assign this ${regLabel} to this student.`;
   }, []);
 
@@ -2499,6 +2542,11 @@ function GovernmentEntryPageInner() {
     () => checkGrConflict(addGrNo, addSelectedStudent, addSection, addCreatedRowId || addExistingRow?.id),
     [checkGrConflict, addGrNo, addSelectedStudent, addSection, addCreatedRowId, addExistingRow]
   );
+  // REQ-FEAT-025: only a conflict where the other student's UDISE is
+  // already saved truly blocks Save - an other-student conflict whose
+  // UDISE is still blank is shown as a warning but left to the "keep
+  // both / move the old one" choice prompt instead (see saveStep1AndContinue).
+  const addGrConflictBlocking = Boolean(addGrConflict) && isUdiseSavedValue(addGrConflict.udise);
 
   const formGrSection = mainTab === "onlineGr" ? grSubTab : classSection(modalRow?.cls);
   const formGrConflict = useMemo(
@@ -3715,13 +3763,81 @@ function GovernmentEntryPageInner() {
     clearProgressFromStorage();
   }
 
+  // REQ-FEAT-025 — soft-conflict prompt resolutions (see saveStep1AndContinue).
+  function cancelAddGrConflictPrompt() {
+    setAddGrConflictPrompt(null);
+  }
+
+  // "Keep both on this GR No": the admin accepts the duplicate for now and
+  // just continues the save that was waiting on the prompt.
+  async function resolveAddGrConflictKeepBoth() {
+    if (!addGrConflictPrompt) return;
+    const { forceTarget } = addGrConflictPrompt;
+    setAddGrConflictPrompt(null);
+    await saveStep1AndContinue(forceTarget, true);
+  }
+
+  // "Move the old record to a new number": bump the other (UDISE-not-saved)
+  // holder to the next free sequential number first, freeing the requested
+  // one, then continue the save that was waiting on the prompt.
+  async function resolveAddGrConflictMoveOld() {
+    if (!addGrConflictPrompt) return;
+    const { conflict, section, forceTarget } = addGrConflictPrompt;
+    setAddGrConflictResolving(true);
+    try {
+      const freshNext = getNextAvailableGrNo(section, onlineGrDataset, dbStudents) || getNextGrNo(conflict.grNo);
+      if (!freshNext) throw new Error("Could not work out a new number for the existing record — please move it manually.");
+
+      if (conflict.source === "database" && conflict.studentId) {
+        await updateStudentGovId(conflict.studentId, { grNo: freshNext });
+        setDbStudents(prev => prev.map(s => (s.studentId || s.id) === conflict.studentId ? { ...s, grNo: freshNext } : s));
+        const linkedRow = (onlineGrDataset[section] || []).find(r => r.id === conflict.studentId);
+        if (linkedRow) {
+          await updateOnlineGrRow(conflict.studentId, section, { grNo: freshNext })
+            .catch(e => console.warn("Could not sync bumped GR No to online register row:", e));
+          setOnlineGrDataset(prev => ({
+            ...prev,
+            [section]: (prev[section] || []).map(r => r.id === conflict.studentId ? { ...r, grNo: freshNext } : r),
+          }));
+        }
+      } else if (conflict.source === "onlineGr" && conflict.id) {
+        await updateOnlineGrRow(conflict.id, section, { grNo: freshNext });
+        setOnlineGrDataset(prev => ({
+          ...prev,
+          [section]: (prev[section] || []).map(r => r.id === conflict.id ? { ...r, grNo: freshNext } : r),
+        }));
+        // The register row's id doubles as the student's id when it came
+        // from this same Add flow — mirror the bump there too if so.
+        updateStudentGovId(conflict.id, { grNo: freshNext }).catch(() => {});
+        setDbStudents(prev => prev.map(s => (s.studentId || s.id) === conflict.id ? { ...s, grNo: freshNext } : s));
+      }
+
+      setAddGrConflictPrompt(null);
+      await saveStep1AndContinue(forceTarget, true);
+    } catch (e) {
+      setAddError(e.message || "Could not move the existing record to a new number.");
+      setAddGrConflictPrompt(null);
+    } finally {
+      setAddGrConflictResolving(false);
+    }
+  }
+
   // Stage 1 — create/update the Online GR row right away, then hand off to
   // the real UDISE Entry tab's own Entry Done modal for this student.
-  async function saveStep1AndContinue(forceTarget) {
+  async function saveStep1AndContinue(forceTarget, skipConflictCheck) {
     if (!addSelectedStudent || !addSection) { setAddError("Select a student first."); return; }
     if (!addGrNo.trim()) { setAddError(`${addSection === "primary" ? "PR" : "GR"} No is required.`); return; }
-    if (addGrConflict) {
-      setAddError(getConflictWarning(addGrConflict, addSection));
+    if (!skipConflictCheck && addGrConflict) {
+      if (addGrConflictBlocking) {
+        setAddError(getConflictWarning(addGrConflict, addSection));
+        return;
+      }
+      // Soft conflict — the other holder's UDISE isn't saved yet, so this
+      // number isn't truly finalized with the government portal. Don't
+      // block: ask the admin how to resolve it, then resume this same
+      // save (skipConflictCheck=true) once they pick.
+      setAddError("");
+      setAddGrConflictPrompt({ conflict: addGrConflict, section: addSection, forceTarget });
       return;
     }
     setAddSaving(true);
@@ -7083,23 +7199,25 @@ function GovernmentEntryPageInner() {
                             </div>
                           )}
                           <div className={`flex items-center justify-between p-3 rounded-lg border ${
-                            addGrConflict
+                            addGrConflictBlocking
                               ? "bg-red-50/80 border-red-300"
-                              : "bg-green-50/80 border-green-200"
+                              : addGrConflict
+                                ? "bg-amber-50/80 border-amber-300"
+                                : "bg-green-50/80 border-green-200"
                           }`}>
                             <div className="flex items-center gap-2.5">
                               <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 animate-pulse ${
-                                addGrConflict ? "bg-red-500" : "bg-green-500"
+                                addGrConflictBlocking ? "bg-red-500" : addGrConflict ? "bg-amber-500" : "bg-green-500"
                               }`}></span>
                               <div>
                                 <div className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
-                                  addGrConflict ? "text-red-800" : "text-green-800"
+                                  addGrConflictBlocking ? "text-red-800" : addGrConflict ? "text-amber-800" : "text-green-800"
                                 }`}>
                                   <span>{labelTitle}</span>
                                   <span className={`text-[9px] px-1.5 py-0.5 rounded font-semibold ${
-                                    addGrConflict ? "bg-red-200 text-red-800" : "bg-green-200 text-green-800"
+                                    addGrConflictBlocking ? "bg-red-200 text-red-800" : addGrConflict ? "bg-amber-200 text-amber-800" : "bg-green-200 text-green-800"
                                   }`}>
-                                    {addGrConflict ? "Conflict with another student" : "Already Saved in Record"}
+                                    {addGrConflictBlocking ? "Conflict with another student" : addGrConflict ? "Also used by an incomplete record" : "Already Saved in Record"}
                                   </span>
                                 </div>
                                 <div className="text-base font-bold text-gray-900 tracking-wide font-mono mt-0.5">
@@ -7116,8 +7234,10 @@ function GovernmentEntryPageInner() {
                             </button>
                           </div>
                           {addGrConflict && (
-                            <div className="flex items-start gap-1.5 p-2 bg-red-50 border border-red-200 rounded-md text-xs text-red-800">
-                              <AlertTriangle className="w-4 h-4 flex-shrink-0 text-red-600 mt-0.5" />
+                            <div className={`flex items-start gap-1.5 p-2 rounded-md text-xs ${
+                              addGrConflictBlocking ? "bg-red-50 border border-red-200 text-red-800" : "bg-amber-50 border border-amber-200 text-amber-800"
+                            }`}>
+                              <AlertTriangle className={`w-4 h-4 flex-shrink-0 mt-0.5 ${addGrConflictBlocking ? "text-red-600" : "text-amber-600"}`} />
                               <span className="font-medium">{getConflictWarning(addGrConflict, addSection)}</span>
                             </div>
                           )}
@@ -7163,9 +7283,11 @@ function GovernmentEntryPageInner() {
                               }}
                               placeholder={isPrimary ? "e.g. P101" : "e.g. 201"}
                               className={`flex-1 border rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 bg-white ${
-                                addGrConflict
+                                addGrConflictBlocking
                                   ? "border-red-400 focus:ring-red-400 bg-red-50/30"
-                                  : "border-gray-300 focus:ring-school-navy"
+                                  : addGrConflict
+                                    ? "border-amber-400 focus:ring-amber-400 bg-amber-50/30"
+                                    : "border-gray-300 focus:ring-school-navy"
                               }`}
                               autoFocus={addGrEditing}
                             />
@@ -7173,7 +7295,7 @@ function GovernmentEntryPageInner() {
                               <button
                                 type="button"
                                 onClick={() => setAddGrEditing(false)}
-                                disabled={!addGrNo.trim() || !!addGrConflict}
+                                disabled={!addGrNo.trim() || !!addGrConflictBlocking}
                                 className="text-xs font-semibold px-3 py-2 bg-school-navy text-white rounded-lg hover:bg-blue-900 transition-colors disabled:opacity-50"
                               >
                                 Done
@@ -7181,8 +7303,10 @@ function GovernmentEntryPageInner() {
                             )}
                           </div>
                           {addGrConflict && (
-                            <div className="flex items-start gap-1.5 p-2 bg-red-50 border border-red-200 rounded-md text-xs text-red-800">
-                              <AlertTriangle className="w-4 h-4 flex-shrink-0 text-red-600 mt-0.5" />
+                            <div className={`flex items-start gap-1.5 p-2 rounded-md text-xs ${
+                              addGrConflictBlocking ? "bg-red-50 border border-red-200 text-red-800" : "bg-amber-50 border border-amber-200 text-amber-800"
+                            }`}>
+                              <AlertTriangle className={`w-4 h-4 flex-shrink-0 mt-0.5 ${addGrConflictBlocking ? "text-red-600" : "text-amber-600"}`} />
                               <span className="font-medium">{getConflictWarning(addGrConflict, addSection)}</span>
                             </div>
                           )}
@@ -7409,7 +7533,7 @@ function GovernmentEntryPageInner() {
 
                   if (bothIneligible) {
                     return (
-                      <button onClick={() => saveStep1AndContinue()} disabled={addSaving || !addSelectedStudent || !!addGrConflict}
+                      <button onClick={() => saveStep1AndContinue()} disabled={addSaving || !addSelectedStudent || !!addGrConflictBlocking}
                         className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition-colors disabled:opacity-60 cursor-pointer">
                         {addSaving && <Loader2 className="w-3.5 h-3.5 animate-spin"/>}
                         {addSaving ? "Saving..." : "Save & Mark Ineligible (Next Steps Disabled)"}
@@ -7419,7 +7543,7 @@ function GovernmentEntryPageInner() {
 
                   if (!udiseInfo.eligible) {
                     return (
-                      <button onClick={() => saveStep1AndContinue("pen")} disabled={addSaving || !addSelectedStudent || !!addGrConflict}
+                      <button onClick={() => saveStep1AndContinue("pen")} disabled={addSaving || !addSelectedStudent || !!addGrConflictBlocking}
                         className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-60 cursor-pointer">
                         {addSaving && <Loader2 className="w-3.5 h-3.5 animate-spin"/>}
                         {addSaving ? "Saving..." : "Save & Skip to PEN Entry (UDISE Ineligible) →"}
@@ -7433,7 +7557,7 @@ function GovernmentEntryPageInner() {
                         <button
                           type="button"
                           onClick={() => saveStep1AndContinue("udise")}
-                          disabled={addSaving || !addSelectedStudent || !!addGrConflict}
+                          disabled={addSaving || !addSelectedStudent || !!addGrConflictBlocking}
                           className="flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 transition-colors disabled:opacity-60 cursor-pointer"
                           title="Review or edit UDISE number in Step 2"
                         >
@@ -7442,7 +7566,7 @@ function GovernmentEntryPageInner() {
                         <button
                           type="button"
                           onClick={() => saveStep1AndContinue("pen")}
-                          disabled={addSaving || !addSelectedStudent || !!addGrConflict}
+                          disabled={addSaving || !addSelectedStudent || !!addGrConflictBlocking}
                           className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-school-navy text-white hover:bg-school-navy/90 transition-colors disabled:opacity-60 shadow-xs cursor-pointer"
                         >
                           {addSaving && <Loader2 className="w-3.5 h-3.5 animate-spin"/>}
@@ -7453,7 +7577,7 @@ function GovernmentEntryPageInner() {
                   }
 
                   return (
-                    <button onClick={() => saveStep1AndContinue("udise")} disabled={addSaving || !addSelectedStudent || !!addGrConflict}
+                    <button onClick={() => saveStep1AndContinue("udise")} disabled={addSaving || !addSelectedStudent || !!addGrConflictBlocking}
                       className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-school-navy text-white hover:bg-school-navy/90 transition-colors disabled:opacity-60 cursor-pointer">
                       {addSaving && <Loader2 className="w-3.5 h-3.5 animate-spin"/>}
                       {addSaving ? "Saving..." : "Save & Continue to UDISE Entry"}
@@ -7472,6 +7596,70 @@ function GovernmentEntryPageInner() {
           </div>
         </div>
       )}
+
+      {/* GR/PR soft-conflict resolution prompt (REQ-FEAT-025) — the other
+          holder's UDISE isn't saved yet, so this number isn't blocked
+          outright; let the admin choose how to resolve it. */}
+      {addGrConflictPrompt && (() => {
+        const { conflict, section } = addGrConflictPrompt;
+        const regLabel = section === "primary" ? "PR No" : "GR No";
+        const details = [];
+        if (conflict.cls) details.push(conflict.cls);
+        if (conflict.enrollNo && conflict.enrollNo !== "-") details.push(`Enroll: ${conflict.enrollNo}`);
+        const studentDesc = `${conflict.name}${details.length ? ` (${details.join(" · ")})` : ""}`;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+                <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
+                  <AlertTriangle className="w-4.5 h-4.5 text-amber-500" />
+                  {regLabel} Already Used Elsewhere
+                </h3>
+                <button onClick={cancelAddGrConflictPrompt} disabled={addGrConflictResolving} className="text-gray-400 hover:text-gray-600 disabled:opacity-50">
+                  <X className="w-5 h-5"/>
+                </button>
+              </div>
+              <div className="px-5 py-4 space-y-3">
+                <p className="text-sm text-gray-600">
+                  <span className="font-semibold text-gray-800">{regLabel} {conflict.grNo}</span> is currently on{" "}
+                  <span className="font-semibold text-gray-800">{studentDesc}</span>, but their UID isn&apos;t saved yet —
+                  so it isn&apos;t finalized with the government portal. How should this be resolved?
+                </p>
+                {addError && (
+                  <div className="flex items-center gap-1.5 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0"/> {addError}
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-col gap-2 px-5 pb-5">
+                <button
+                  onClick={resolveAddGrConflictMoveOld}
+                  disabled={addGrConflictResolving}
+                  className="w-full text-left text-sm font-semibold px-4 py-2.5 rounded-lg bg-school-navy text-white hover:bg-school-navy/90 transition-colors disabled:opacity-60"
+                >
+                  {addGrConflictResolving ? "Moving..." : `Move ${studentDesc} to a new number`}
+                  <div className="text-xs font-normal text-blue-100 mt-0.5">Frees {conflict.grNo} cleanly for this student — recommended.</div>
+                </button>
+                <button
+                  onClick={resolveAddGrConflictKeepBoth}
+                  disabled={addGrConflictResolving}
+                  className="w-full text-left text-sm font-semibold px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-60"
+                >
+                  Keep both on {regLabel} {conflict.grNo}
+                  <div className="text-xs font-normal text-gray-500 mt-0.5">You&apos;ll need to fix one of them manually later.</div>
+                </button>
+                <button
+                  onClick={cancelAddGrConflictPrompt}
+                  disabled={addGrConflictResolving}
+                  className="w-full text-center text-xs font-medium text-gray-500 hover:text-gray-700 py-1.5"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Delete confirmation modal */}
       {deleteRow && (

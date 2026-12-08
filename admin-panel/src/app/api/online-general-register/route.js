@@ -390,7 +390,7 @@ export async function DELETE(request) {
 
     const { data: existing, error: fetchErr } = await supabaseAdmin
       .from(TABLE)
-      .select("id")
+      .select("id, gr_no")
       .eq("id", id)
       .eq("section", section)
       .maybeSingle();
@@ -408,6 +408,29 @@ export async function DELETE(request) {
       .eq("section", section);
     if (deleteErr) {
       return NextResponse.json({ error: deleteErr.message }, { status: 500 });
+    }
+
+    // REQ-BUG-079: deleting the Online GR row left the same GR/PR No stuck
+    // on the linked student's `students.grno` (set earlier by
+    // updateStudentGovId when the entry was created) - checkGrConflict in
+    // the government-entry page checks dbStudents first, so that leftover
+    // value kept blocking reassignment of the number to a different
+    // student even though the register entry itself was gone. For rows
+    // created via the "Add" flow, `id` here IS the student's id - clear
+    // students.grno (only when it still equals the deleted gr_no, so an
+    // unrelated/newer value set another way is never clobbered) so the
+    // number is immediately free to reuse. No-ops harmlessly for legacy
+    // seeded rows whose id isn't a real student id.
+    const deletedGr = existing.gr_no ? String(existing.gr_no).trim() : "";
+    if (deletedGr && deletedGr !== "-") {
+      const { error: clearErr } = await supabaseAdmin
+        .from("students")
+        .update({ grno: null, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .ilike("grno", deletedGr);
+      if (clearErr) {
+        console.error("online-general-register DELETE: failed to clear students.grno:", clearErr.message);
+      }
     }
 
     return NextResponse.json({ success: true });
