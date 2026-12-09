@@ -2533,6 +2533,39 @@ function GovernmentEntryPageInner() {
     }) || null;
   }, [onlineGrDataset]);
 
+  // REQ-BUG-082: online_general_register has no student_id column at all
+  // (confirmed against the live schema), so a register row can never carry
+  // a reliable link back to its real student once it's been reloaded from
+  // the DB - only the one-time create in the Add flow ever knows the real
+  // id directly. Mirrors findExistingOnlineGrRow's matching (aadhar, then
+  // mobile+name, then name+class) but in the opposite direction: given a
+  // register row, find its real dbStudents counterpart so a GR No edited
+  // through the plain Edit button (the normal, most-used path) can still
+  // sync onto students.grno instead of leaving it stuck at the old value.
+  const findMatchingDbStudent = useCallback((row) => {
+    if (!row) return null;
+    const rAadhar = row.aadharNo && row.aadharNo !== "-" ? normKey(row.aadharNo) : null;
+    const rMobile = row.mobile1 && row.mobile1 !== "-" ? normKey(row.mobile1) : null;
+    const rName = row.name ? normKey(row.name) : null;
+    const rCls = row.cls ? normKey(row.cls) : null;
+
+    return dbStudents.find(s => {
+      const sAadhar = s.aadharNo && s.aadharNo !== "-" ? normKey(s.aadharNo) : null;
+      if (rAadhar && sAadhar && rAadhar === sAadhar) return true;
+
+      const sName = s.name ? normKey(s.name) : null;
+      const sCls = s.cls ? normKey(s.cls) : null;
+      const sMobile = s.mobile1 && s.mobile1 !== "-" ? normKey(s.mobile1) : null;
+      if (rMobile && sMobile && rMobile === sMobile && rName && sName && rName === sName) return true;
+
+      if (rName && sName && rName === sName) {
+        if (!rCls || !sCls || rCls === sCls) return true;
+      }
+
+      return false;
+    }) || null;
+  }, [dbStudents]);
+
   const addExistingRow = useMemo(
     () => findExistingOnlineGrRow(addSelectedStudent, addSection),
     [findExistingOnlineGrRow, addSelectedStudent, addSection]
@@ -4570,6 +4603,23 @@ function GovernmentEntryPageInner() {
           ...prev,
           [sec]: (prev[sec] || []).map(r => r.id === modalRow.id ? { ...r, ...patch } : r),
         }));
+        // REQ-BUG-082: this is the plain Edit path used for nearly every
+        // register-row save, and this row carries no student_id at all -
+        // without this, a changed GR No here never reaches the real
+        // student's own grno field, leaving the OLD number stuck there
+        // forever and falsely blocking its reuse later. Best-effort match
+        // by aadhar/name+class (same heuristic used elsewhere in this
+        // file) and sync only grNo, narrowly, via the same helper the
+        // UDISE/PEN-Entry branches already use.
+        if (patch.grNo) {
+          const matched = findMatchingDbStudent(modalRow);
+          if (matched && normKey(matched.grNo) !== normKey(patch.grNo)) {
+            const realId = matched.studentId || matched.id;
+            updateStudentGovId(realId, { grNo: patch.grNo })
+              .catch(e => console.warn("Could not sync GR No to student record:", e));
+            setDbStudents(prev => prev.map(s => s === matched ? { ...s, grNo: patch.grNo } : s));
+          }
+        }
         setModalRow(null);
       } catch (e) {
         setFormError(e.message || "Failed to update record.");
@@ -4600,6 +4650,16 @@ function GovernmentEntryPageInner() {
           ...prev,
           [grSubTab]: (prev[grSubTab] || []).map(r => r.id === updated.id ? updated : r),
         }));
+        // REQ-BUG-082: this row IS linked to a real student (modalRow.studentId
+        // set - rows without one take the branch above instead), but this
+        // path never touched students.grno, same stale-leftover risk. The
+        // real id is already known here, so sync it directly rather than
+        // the heuristic match used above.
+        if (modalRow.studentId && normKey(modalRow.grNo) !== normKey(formGrNo)) {
+          updateStudentGovId(modalRow.studentId, { grNo: formGrNo.trim() })
+            .catch(e => console.warn("Could not sync GR No to student record:", e));
+          setDbStudents(prev => prev.map(s => (s.studentId || s.id) === modalRow.studentId ? { ...s, grNo: formGrNo.trim() } : s));
+        }
         setModalRow(null);
       } catch (e) {
         setFormError(e.message || "Failed to update record.");
