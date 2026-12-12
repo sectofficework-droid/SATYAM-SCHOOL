@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -289,7 +290,22 @@ class AuthService extends GetxService {
     role.value       = UserRole.none;
     isLoggedIn.value = false;
     linkedSiblings.clear();
-    Get.offAllNamed('/login');
+
+    // Every call site reaches this via a confirmation dialog's "Sign Out"
+    // button: Get.back() (closing the dialog) and this offAllNamed (wiping
+    // the entire stack down to a fresh /login) land back-to-back with no
+    // real navigation in between, so the dialog's own pop transition (and
+    // the tapped button's splash) is still mid-teardown on the very next
+    // frame when offAllNamed rips out that same element tree - observed
+    // live as "Assertion failed: _dependents.isEmpty is not true" followed
+    // by "Tried to build dirty widget in the wrong build scope" on
+    // _InkResponseStateWidget, which in a debug/profile build can bring
+    // down the whole engine ("Application finished.") right after sign-out.
+    // Deferring to the next frame lets that pop transition finish settling
+    // first, so offAllNamed only ever tears down an already-quiescent tree.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Get.offAllNamed('/login');
+    });
   }
 
   String _friendlyError(String raw) {
