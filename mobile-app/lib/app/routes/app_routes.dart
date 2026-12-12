@@ -1,6 +1,7 @@
 abstract class Routes {
   static const splash           = '/';
   static const login            = '/login';
+  static const loginScanAccessCode = '/login/scan-access-code';
   static const teacherHome      = '/teacher/home';
   // teacherAttend now opens the merged Attendance module (Teacher Attendance
   // + Student Attendance tabs, 2026-12-01) - the old separate

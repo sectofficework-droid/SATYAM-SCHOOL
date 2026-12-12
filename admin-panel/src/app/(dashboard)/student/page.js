@@ -20,6 +20,7 @@ import {
 } from "@/lib/studentService";
 import StudentNoteBadge from "@/components/StudentNoteBadge";
 import { createImpersonationCode } from "@/lib/impersonationService";
+import { QRCodeSVG } from "qrcode.react";
 import { getFeatureFlag } from "@/lib/featureFlagsService";
 import { getActiveClasses, getCurrentYearPromotionConfig } from "@/lib/settingsService";
 import { getFeeStructure } from "@/lib/feesService";
@@ -317,7 +318,7 @@ function ImpersonationCodeModal({ student, onClose }) {
         </div>
         <div className="p-5 space-y-4">
           <p className="text-sm text-gray-600">
-            Log straight into <span className="font-bold text-gray-900">{student.name}</span>'s mobile app account, without their password. Enter this code on the app's login screen via "Have an Admin Access Code?".
+            Log straight into <span className="font-bold text-gray-900">{student.name}</span>'s mobile app account, without their password. Scan the QR with the student app's "Scan QR instead", or enter the code via "Have an Admin Access Code?".
           </p>
           {error && <p className="text-xs text-red-500">{error}</p>}
           {!error && !result && (
@@ -325,7 +326,10 @@ function ImpersonationCodeModal({ student, onClose }) {
           )}
           {result && (
             <>
-              <div className="bg-gray-50 border border-gray-200 rounded-xl py-4 flex flex-col items-center gap-1">
+              <div className="bg-gray-50 border border-gray-200 rounded-xl py-4 flex flex-col items-center gap-2">
+                <div className="bg-white p-2 rounded-lg border border-gray-100">
+                  <QRCodeSVG value={result.code} size={140} />
+                </div>
                 <p className="text-2xl font-mono font-bold tracking-[0.2em] text-gray-900">{result.code}</p>
                 <p className={`text-xs font-semibold ${secondsLeft <= 60 ? "text-red-500" : "text-gray-400"}`}>
                   {secondsLeft > 0 ? `Expires in ${mm}:${ss}` : "Expired"}

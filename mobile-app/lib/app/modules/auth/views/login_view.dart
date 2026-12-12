@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/services/auth_service.dart';
+import '../../../routes/app_routes.dart';
 import '../controllers/login_controller.dart';
 
 class LoginView extends GetView<LoginController> {
@@ -129,16 +130,27 @@ class _FormCard extends StatelessWidget {
           const SizedBox(height: 24),
 
           Obx(() => controller.useAccessCode.value
-            ? TextFormField(
-                controller: controller.codeCtrl,
-                textInputAction: TextInputAction.done,
-                textCapitalization: TextCapitalization.characters,
-                onFieldSubmitted: (_) => controller.login(),
-                decoration: const InputDecoration(
-                  labelText: 'Admin Access Code',
-                  hintText: 'e.g. AB12CD34',
-                  prefixIcon: Icon(Icons.vpn_key_outlined, color: AppColors.navy),
-                ),
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: controller.codeCtrl,
+                    textInputAction: TextInputAction.done,
+                    textCapitalization: TextCapitalization.characters,
+                    onFieldSubmitted: (_) => controller.login(),
+                    decoration: const InputDecoration(
+                      labelText: 'Admin Access Code',
+                      hintText: 'e.g. AB12CD34',
+                      prefixIcon: Icon(Icons.vpn_key_outlined, color: AppColors.navy),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () => Get.toNamed(Routes.loginScanAccessCode),
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                    label: const Text('Scan QR instead'),
+                  ),
+                ],
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

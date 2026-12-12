@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import '../modules/splash/splash_screen.dart';
 import '../modules/auth/views/login_view.dart';
+import '../modules/auth/views/scan_access_code_page.dart';
 import '../modules/auth/controllers/login_controller.dart';
 import '../modules/student/dashboard/student_home.dart';
 import '../modules/student/attendance/student_attendance_page.dart';
@@ -30,6 +31,7 @@ class AppPagesStudent {
       page: () => const LoginView(),
       binding: BindingsBuilder(() => Get.lazyPut(() => LoginController())),
     ),
+    GetPage(name: Routes.loginScanAccessCode, page: () => const ScanAccessCodePage()),
     GetPage(name: Routes.studentHome,     page: () => const StudentHome()),
     GetPage(name: Routes.studentAttend,   page: () => const StudentAttendancePage()),
     GetPage(name: Routes.studentMarks,    page: () => const StudentExamsPage()),
